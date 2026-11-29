@@ -28,7 +28,6 @@ const PHASES = new Set(["soon", "voting", "closed", "results"]);
 const PROFILE_TTL = 12 * 60 * 60 * 1000;
 const EVENT_TTL = 30 * 1000;
 const BOARD_TTL = 30 * 1000;
-const RESULTS_TTL = 30 * 1000;
 const LOGIN_RE = /^[a-z0-9_]{3,25}$/;
 
 /** «https://twitch.tv/Nick», «@Nick», «nick» → «nick» */
@@ -543,9 +542,8 @@ export function registerViewersChoiceRoutes(app, opts) {
           title: r.title || "",
           caption: r.caption || "",
           photoPath: r.photo_path,
-          photoUrl: r.photo_path
-            ? `${sb.storage.from(PHOTO_BUCKET).getPublicUrl(r.photo_path).data.publicUrl}?v=${Date.parse(r.updated_at) || 0}`
-            : null,
+          /* Через наш сервер з кешем: Supabase віддає кожне фото один раз, далі — з пам'яті й кешу браузера. */
+          photoUrl: r.photo_path ? `/api/vc/photo?p=${encodeURIComponent(r.photo_path)}` : null,
         }));
       }
       return (await fileStore.read(eventId)).photos.map((x) => ({
@@ -1164,23 +1162,52 @@ export function registerViewersChoiceRoutes(app, opts) {
     }
   });
 
-  let resultsCache = { ts: 0, data: null };
+  let resultsCache = { ts: 0, data: null, snapTs: 0, board: null };
+
+  /**
+   * Знімок усіх голосів у пам'яті сервера. Повна вибірка з бази — не частіше ніж раз на
+   * VC_BALLOTS_CACHE_MIN хвилин (типово 10), один запит на весь сервер. Так статистика й результати
+   * майже не витрачають трафік Supabase. Самі голоси пишуться в базу одразу, як і раніше.
+   */
+  const BALLOTS_TTL = Math.max(1, parseInt(process.env.VC_BALLOTS_CACHE_MIN || "10", 10) || 10) * 60 * 1000;
+  let ballotsSnap = { eventId: "", ts: 0, rows: null, autoAvg: null };
+  let ballotsLoading = null;
+  async function ballotsSnapshot(event, { fresh = false } = {}) {
+    const ok = ballotsSnap.eventId === event.eventId && ballotsSnap.rows && Date.now() - ballotsSnap.ts < BALLOTS_TTL;
+    if (ok && !fresh) return ballotsSnap;
+    if (!ballotsLoading) {
+      ballotsLoading = store
+        .allBallots(event.eventId)
+        .then((rows) => {
+          ballotsSnap = { eventId: event.eventId, ts: Date.now(), rows, autoAvg: null };
+          return ballotsSnap;
+        })
+        .finally(() => {
+          ballotsLoading = null;
+        });
+    }
+    return ballotsLoading;
+  }
 
   /** Повний підрахунок: усі номінанти з голосами, місця (однакова кількість голосів — однакове місце). */
-  async function computeResults(event) {
-    if (resultsCache.data && Date.now() - resultsCache.ts < RESULTS_TTL) return resultsCache.data;
-    const [rows, board] = await Promise.all([store.allBallots(event.eventId), getBoard(event)]);
+  async function computeResults(event, { fresh = false } = {}) {
+    const [snap, board] = await Promise.all([ballotsSnapshot(event, { fresh }), getBoard(event)]);
+    if (resultsCache.data && resultsCache.snapTs === snap.ts && resultsCache.board === board) return resultsCache.data;
+    const rows = snap.rows;
     const ballots = rows.map((r) => r.picks);
     const extra = [...new Set(ballots.flatMap((b) => Object.values(b)))];
-    const [extraProfiles, manualAvg, autoAvg] = await Promise.all([
+    if (!snap.autoAvg) {
+      snap.autoAvg = await withTimeout(store.seenAverages(extra), 8000, "seen averages").catch((e) => {
+        console.error("[vc] seen averages unavailable:", shortErr(e));
+        return null;
+      });
+    }
+    const autoAvg = snap.autoAvg || new Map();
+    const [extraProfiles, manualAvg] = await Promise.all([
       getProfiles(extra),
       withTimeout(store.listAvgOverrides(event.eventId), 5000, "avg overrides").catch((e) => {
         console.error("[vc] avg overrides unavailable:", shortErr(e));
         return {};
-      }),
-      withTimeout(store.seenAverages(extra), 8000, "seen averages").catch((e) => {
-        console.error("[vc] seen averages unavailable:", shortErr(e));
-        return new Map();
       }),
     ]);
     const profiles = { ...board.profiles, ...extraProfiles };
@@ -1251,9 +1278,11 @@ export function registerViewersChoiceRoutes(app, opts) {
         : null,
       closestRace: contested ? { id: contested.id, title: contested.title, margin: contested.margin } : null,
       scoring: { formula: "votes / ln(avg + 1)", minAvg: scoreMinAvg },
+      asOf: new Date(snap.ts).toISOString(),
+      refreshMinutes: BALLOTS_TTL / 60000,
       categories,
     };
-    resultsCache = { ts: Date.now(), data };
+    resultsCache = { ts: Date.now(), data, snapTs: snap.ts, board };
     return data;
   }
 
@@ -1269,7 +1298,7 @@ export function registerViewersChoiceRoutes(app, opts) {
           error: "Результати оголосимо після церемонії на стримі",
         });
       }
-      const data = await computeResults(event);
+      const data = await computeResults(event, { fresh: admin && req.query.fresh === "1" });
       res.set("Cache-Control", "private, no-store");
       res.json({ success: true, phase, preview: phase !== "results", isAdmin: admin, ...data });
     } catch (e) {
@@ -1459,6 +1488,30 @@ export function registerViewersChoiceRoutes(app, opts) {
     }
   });
 
+  /* Фото з Supabase Storage через наш сервер: тримаємо в пам'яті, браузерам — кеш на рік
+     (у шляху є час завантаження, тож нове фото — це новий шлях). */
+  const photoMem = new Map();
+  app.get("/api/vc/photo", async (req, res) => {
+    const p = String(req.query.p || "");
+    const sb = getSupabase();
+    if (!sb || !/^[\w-]+\/[\w-]+\/[\w.-]+\.(webp|jpg|png)$/.test(p)) return res.status(404).end();
+    try {
+      let hit = photoMem.get(p);
+      if (!hit) {
+        const { data, error } = await sb.storage.from(PHOTO_BUCKET).download(p);
+        if (error || !data) return res.status(404).end();
+        hit = { buf: Buffer.from(await data.arrayBuffer()), type: data.type || "image/webp" };
+        if (photoMem.size >= 300) photoMem.delete(photoMem.keys().next().value);
+        photoMem.set(p, hit);
+      }
+      res.set("Cache-Control", "public, max-age=31536000, immutable");
+      res.type(hit.type).send(hit.buf);
+    } catch (e) {
+      console.error("[vc] photo:", shortErr(e));
+      res.status(502).end();
+    }
+  });
+
   /* Без Supabase (локальна розробка) фото лежать у файлах. */
   app.get("/api/vc/photos/:name", async (req, res) => {
     const name = path.basename(String(req.params.name || ""));
@@ -1535,7 +1588,8 @@ export function registerViewersChoiceRoutes(app, opts) {
   app.get("/api/vc/admin/stats", requireAdmin, async (_req, res) => {
     try {
       const event = await loadEvent();
-      const rows = await store.allBallots(event.eventId);
+      const snap = await ballotsSnapshot(event);
+      const rows = snap.rows;
       const now = Date.now();
       const HOUR = 3600 * 1000;
       const hourly = Array.from({ length: 24 }, () => 0);
@@ -1564,6 +1618,8 @@ export function registerViewersChoiceRoutes(app, opts) {
         lastHour,
         last24h,
         changedBallots: changed,
+        asOf: new Date(snap.ts).toISOString(),
+        refreshMinutes: BALLOTS_TTL / 60000,
         hourly,
         perCategory: event.categories.map((c) => ({ id: c.id, title: c.title, votes: perCategory[c.id] })),
       });
@@ -1577,8 +1633,7 @@ export function registerViewersChoiceRoutes(app, opts) {
   app.get("/api/vc/admin/export/results.csv", requireAdmin, async (_req, res) => {
     try {
       const event = await loadEvent();
-      resultsCache = { ts: 0, data: null };
-      const data = await computeResults(event);
+      const data = await computeResults(event, { fresh: true });
       const rows = data.categories.flatMap((c) =>
         c.ranking.map((r) => [
           c.title,
@@ -1620,7 +1675,7 @@ export function registerViewersChoiceRoutes(app, opts) {
   app.get("/api/vc/admin/export/ballots.csv", requireAdmin, async (_req, res) => {
     try {
       const event = await loadEvent();
-      const rows = await store.allBallots(event.eventId);
+      const rows = (await ballotsSnapshot(event, { fresh: true })).rows;
       sendCsv(
         res,
         `${event.eventId}-ballots.csv`,

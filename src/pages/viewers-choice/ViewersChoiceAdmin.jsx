@@ -128,7 +128,10 @@ function LiveStats() {
         ))}
       </div>
       <div className="border-t border-[var(--vc-line)] p-5">
-        <span className="vc-mono text-[11px] text-[var(--vc-muted)]">НОВІ ГОЛОСИ ПО ГОДИНАХ (ОСТАННІ 24 ГОД) · ОНОВЛЮЄТЬСЯ КОЖНІ 30 С</span>
+        <span className="vc-mono text-[11px] text-[var(--vc-muted)]">
+          НОВІ ГОЛОСИ ПО ГОДИНАХ (ОСТАННІ 24 ГОД) · ДАНІ НА{" "}
+          {new Date(s.asOf).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })} · ОНОВЛЮЮТЬСЯ РАЗ НА {s.refreshMinutes} ХВ
+        </span>
         <div className="mt-3 flex h-20 items-end gap-1" role="img" aria-label={`Голоси по годинах: ${s.hourly.join(", ")}`}>
           {s.hourly.map((n, i) => (
             <span
@@ -261,9 +264,9 @@ function Online({ onDenied }) {
   const [top, setTop] = useState(10);
   const [q, setQ] = useState("");
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (fresh) => {
     try {
-      setData(await api("/api/vc/results"));
+      setData(await api(`/api/vc/results${fresh === true ? "?fresh=1" : ""}`));
       setError("");
     } catch (e) {
       if (e.status === 403 && !e.message.includes("Результати")) onDenied(e.message);
@@ -343,9 +346,13 @@ function Online({ onDenied }) {
           placeholder="Пошук за ніком"
           className="vc-mono min-h-[36px] w-full max-w-[220px] border border-[var(--vc-line)] bg-transparent px-3 text-xs text-[var(--vc-fg)] outline-none placeholder:text-[var(--vc-dim)]"
         />
-        <button type="button" className={btn} disabled={!!busy} onClick={load}>
-          ОНОВИТИ ↻
+        <button type="button" className={btn} disabled={!!busy} onClick={() => load(true)}>
+          ОНОВИТИ ГОЛОСИ ↻
         </button>
+        <span className="vc-mono text-[11px] text-[var(--vc-dim)]">
+          ГОЛОСИ НА {new Date(data.asOf).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })} · САМІ ОНОВЛЮЮТЬСЯ РАЗ
+          НА {data.refreshMinutes} ХВ
+        </span>
       </div>
       {error && <p className="vc-mono m-0 text-xs text-[#ff8a7a]">✕ {error}</p>}
 
@@ -458,16 +465,16 @@ function Online({ onDenied }) {
   );
 }
 
-/** Стискаємо фото в браузері: WEBP, довша сторона до 1400 px. */
+/** Стискаємо фото в браузері: WEBP, довша сторона до 1000 px (~50–80 КБ). */
 async function shrinkImage(file) {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, 1000 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close?.();
-  const blob = await new Promise((ok) => canvas.toBlob(ok, "image/webp", 0.86));
+  const blob = await new Promise((ok) => canvas.toBlob(ok, "image/webp", 0.84));
   return blob && blob.type === "image/webp" ? blob : file;
 }
 
