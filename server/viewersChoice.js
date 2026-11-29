@@ -72,7 +72,13 @@ export function registerViewersChoiceRoutes(app, opts) {
   /** Мінімум середніх глядачів: менші канали з автозбору не пропонуються, а додані глядачами йдуть на перевірку. */
   const minAvgViewers = Math.max(0, parseInt(String(process.env.VC_MIN_AVG_VIEWERS ?? "10"), 10) || 0);
   /** Чи є в базі нові колонки (viewers_sum, needs_review). Якщо SQL ще не виконано — працюємо без них. */
-  const schema = { seenAvg: true, reviewFlag: true };
+  const schema = { seenAvg: true, reviewFlag: true, avgTable: true };
+  /** Формула підсумків: оцінка = голоси / ln(онлайн + 1), онлайн рахується щонайменше як scoreMinAvg. */
+  const scoreMinAvg = Math.max(1, parseInt(String(process.env.VC_SCORE_MIN_AVG ?? "10"), 10) || 10);
+  const missingTable = (e, table) => {
+    const m = String(e?.message || e || "");
+    return m.includes(table) && /does not exist|schema cache|not find/i.test(m);
+  };
   const missingColumn = (e, col) => String(e?.message || e || "").includes(col);
 
   const minAccountAgeDays = Math.max(
@@ -93,6 +99,8 @@ export function registerViewersChoiceRoutes(app, opts) {
       title: String(raw.title || "Viewers Choice"),
       phase: PHASES.has(raw.phase) ? raw.phase : "closed",
       votingDeadline: raw.votingDeadline || null,
+      /* Канали, яких не має бути в жодній номінації (казино, неактуальні тощо). */
+      blocked: new Set((raw.blocked || []).map(normalizeLogin).filter(Boolean)),
       writeIns: {
         enabled: w.enabled !== false,
         threshold: Math.max(1, parseInt(w.threshold ?? 3, 10) || 3),
@@ -259,9 +267,10 @@ export function registerViewersChoiceRoutes(app, opts) {
           ballots: j.ballots || {},
           nominations: j.nominations || [],
           overrides: j.overrides || {},
+          avgOverrides: j.avgOverrides || {},
         };
       } catch {
-        return { ballots: {}, nominations: [], overrides: {} };
+        return { ballots: {}, nominations: [], overrides: {}, avgOverrides: {} };
       }
     },
     async write(eventId, data) {
@@ -449,6 +458,77 @@ export function registerViewersChoiceRoutes(app, opts) {
       await fileStore.write(eventId, d);
     },
 
+    /** Ручний середній онлайн: { login: число } */
+    async listAvgOverrides(eventId) {
+      const sb = getSupabase();
+      if (sb) {
+        if (!schema.avgTable) return {};
+        const { data, error } = await sb
+          .from("vc_avg_overrides")
+          .select("nominee_login, avg_viewers")
+          .eq("event_id", eventId);
+        if (error && missingTable(error, "vc_avg_overrides")) {
+          schema.avgTable = false;
+          console.error("[vc] немає таблиці vc_avg_overrides — виконай server/supabase/viewers_choice.sql");
+          return {};
+        }
+        if (error) throw error;
+        return Object.fromEntries((data || []).map((r) => [r.nominee_login, r.avg_viewers]));
+      }
+      return (await fileStore.read(eventId)).avgOverrides;
+    },
+
+    /** value = null — прибрати ручне значення. */
+    async setAvgOverride(eventId, login, value, adminLogin) {
+      const sb = getSupabase();
+      if (sb) {
+        const q =
+          value == null
+            ? sb.from("vc_avg_overrides").delete().eq("event_id", eventId).eq("nominee_login", login)
+            : sb.from("vc_avg_overrides").upsert(
+                {
+                  event_id: eventId,
+                  nominee_login: login,
+                  avg_viewers: value,
+                  updated_by: adminLogin,
+                  updated_at: new Date().toISOString(),
+                },
+                { onConflict: "event_id,nominee_login" }
+              );
+        const { error } = await q;
+        if (error && missingTable(error, "vc_avg_overrides")) {
+          schema.avgTable = false;
+          throw new Error("Немає таблиці vc_avg_overrides: виконай server/supabase/viewers_choice.sql у Supabase");
+        }
+        if (error) throw error;
+        schema.avgTable = true;
+        return;
+      }
+      const d = await fileStore.read(eventId);
+      if (value == null) delete d.avgOverrides[login];
+      else d.avgOverrides[login] = value;
+      await fileStore.write(eventId, d);
+    },
+
+    /** Середні з автозбору для конкретних логінів: Map(login -> число | null) */
+    async seenAverages(logins) {
+      const out = new Map();
+      if (!logins.length) return out;
+      const sb = getSupabase();
+      if (sb) {
+        const cols = schema.seenAvg ? "login, max_viewers, viewers_sum, viewer_samples" : "login, max_viewers";
+        for (let i = 0; i < logins.length; i += 200) {
+          const { data, error } = await sb.from("vc_seen_streamers").select(cols).in("login", logins.slice(i, i + 200));
+          if (error) throw error;
+          for (const r of data || []) out.set(r.login, avgOf(r));
+        }
+        return out;
+      }
+      const all = new Map((await this.listSeen()).map((r) => [r.login, r]));
+      for (const l of logins) if (all.has(l)) out.set(l, avgOf(all.get(l)));
+      return out;
+    },
+
     async listSeen() {
       const sb = getSupabase();
       if (sb) {
@@ -586,10 +666,10 @@ export function registerViewersChoiceRoutes(app, opts) {
     const { threshold, languages } = event.writeIns;
 
     const categories = event.categories.map((c) => {
-      const base = new Set(c.nominees);
+      const base = new Set(c.nominees.filter((l) => !event.blocked.has(l)));
       const writeIns = new Map(); // login -> { by:Set, language }
       for (const n of noms) {
-        if (n.categoryId !== c.id) continue;
+        if (n.categoryId !== c.id || event.blocked.has(n.login)) continue;
         const w = writeIns.get(n.login) || { by: new Set(), language: n.language || null, needsReview: false };
         w.by.add(String(n.by));
         if (n.language) w.language = n.language;
@@ -599,7 +679,7 @@ export function registerViewersChoiceRoutes(app, opts) {
       const statusOf = (login) => overrides[`${c.id}|${login}`] || null;
       for (const key of Object.keys(overrides)) {
         const [cid, login] = key.split("|");
-        if (cid === c.id && overrides[key] === "approved" && !base.has(login) && !writeIns.has(login)) {
+        if (cid === c.id && overrides[key] === "approved" && !base.has(login) && !writeIns.has(login) && !event.blocked.has(login)) {
           writeIns.set(login, { by: new Set(), language: null });
         }
       }
@@ -830,6 +910,9 @@ export function registerViewersChoiceRoutes(app, opts) {
       }
       const login = normalizeLogin(req.body?.login);
       if (!login) return res.status(400).json({ success: false, error: "Введи нік або посилання на канал Twitch" });
+      if (event.blocked.has(login)) {
+        return res.status(403).json({ success: false, error: "Цього стрімера не можна додати до голосування" });
+      }
 
       const uid = String(tu.id);
       const board = await getBoard(event);
@@ -899,7 +982,26 @@ export function registerViewersChoiceRoutes(app, opts) {
     const [rows, board] = await Promise.all([store.allBallots(event.eventId), getBoard(event)]);
     const ballots = rows.map((r) => r.picks);
     const extra = [...new Set(ballots.flatMap((b) => Object.values(b)))];
-    const profiles = { ...board.profiles, ...(await getProfiles(extra)) };
+    const [extraProfiles, manualAvg, autoAvg] = await Promise.all([
+      getProfiles(extra),
+      withTimeout(store.listAvgOverrides(event.eventId), 5000, "avg overrides").catch((e) => {
+        console.error("[vc] avg overrides unavailable:", shortErr(e));
+        return {};
+      }),
+      withTimeout(store.seenAverages(extra), 8000, "seen averages").catch((e) => {
+        console.error("[vc] seen averages unavailable:", shortErr(e));
+        return new Map();
+      }),
+    ]);
+    const profiles = { ...board.profiles, ...extraProfiles };
+    /** Онлайн для формули: ручний → автозбір → немає (тоді рахуємо як мінімум). */
+    const onlineOf = (login) => {
+      if (manualAvg[login] != null) return { avgViewers: manualAvg[login], avgSource: "manual" };
+      const a = autoAvg.get(login);
+      if (a != null) return { avgViewers: a, avgSource: "auto" };
+      return { avgViewers: null, avgSource: null };
+    };
+    const scoreOf = (votes, avg) => Math.round((votes / Math.log(Math.max(avg ?? 0, scoreMinAvg) + 1)) * 100) / 100;
 
     const categories = board.categories.map((c) => {
       const tally = new Map();
@@ -911,21 +1013,27 @@ export function registerViewersChoiceRoutes(app, opts) {
         total++;
       }
       let place = 0;
-      let prevVotes = -1;
+      let prevScore = -1;
       const ranking = [...tally.entries()]
-        .sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))
-        .map(([login, votes], i) => {
-          if (votes !== prevVotes) place = i + 1;
-          prevVotes = votes;
+        .map(([login, votes]) => {
+          const online = onlineOf(login);
+          return { login, votes, ...online, score: scoreOf(votes, online.avgViewers) };
+        })
+        .sort((x, y) => y.score - x.score || y.votes - x.votes || x.login.localeCompare(y.login))
+        .map((r, i) => {
+          if (r.score !== prevScore) place = i + 1;
+          prevScore = r.score;
           return {
             place,
-            login,
-            ...profiles[login],
-            votes,
-            pct: total ? Math.round((votes / total) * 1000) / 10 : 0,
+            ...profiles[r.login],
+            ...r,
+            pct: total ? Math.round((r.votes / total) * 1000) / 10 : 0,
           };
         });
-      const margin = ranking.length > 1 ? ranking[0].votes - ranking[1].votes : ranking[0]?.votes || 0;
+      const margin =
+        ranking.length > 1
+          ? Math.round((ranking[0].score - ranking[1].score) * 100) / 100
+          : ranking[0]?.score || 0;
       return {
         id: c.id,
         title: c.title,
@@ -950,6 +1058,7 @@ export function registerViewersChoiceRoutes(app, opts) {
         ? { id: byVotes[0].id, title: byVotes[0].title, votes: byVotes[0].totalVotes }
         : null,
       closestRace: contested ? { id: contested.id, title: contested.title, margin: contested.margin } : null,
+      scoring: { formula: "votes / ln(avg + 1)", minAvg: scoreMinAvg },
       categories,
     };
     resultsCache = { ts: Date.now(), data };
@@ -1062,6 +1171,28 @@ export function registerViewersChoiceRoutes(app, opts) {
     }
   });
 
+  app.post("/api/vc/admin/avg", requireAdmin, async (req, res) => {
+    try {
+      const event = await loadEvent();
+      const login = normalizeLogin(req.body?.login);
+      if (!login) return res.status(400).json({ success: false, error: "Немає логіна" });
+      const raw = req.body?.avgViewers;
+      let value = null;
+      if (raw !== null && raw !== "" && raw !== undefined) {
+        value = parseInt(String(raw).replace(/\s/g, ""), 10);
+        if (!Number.isFinite(value) || value < 0 || value > 10_000_000) {
+          return res.status(400).json({ success: false, error: "Некоректне число" });
+        }
+      }
+      await store.setAvgOverride(event.eventId, login, value, String(req.session.twitchUser.login || ""));
+      resultsCache = { ts: 0, data: null };
+      res.json({ success: true, login, avgViewers: value });
+    } catch (e) {
+      console.error("[vc] admin avg:", shortErr(e));
+      res.status(500).json({ success: false, error: e?.message?.startsWith("Немає таблиці") ? e.message : "Не вдалося зберегти" });
+    }
+  });
+
   app.get("/api/vc/admin/seen", requireAdmin, async (req, res) => {
     try {
       const event = await loadEvent();
@@ -1151,12 +1282,34 @@ export function registerViewersChoiceRoutes(app, opts) {
       resultsCache = { ts: 0, data: null };
       const data = await computeResults(event);
       const rows = data.categories.flatMap((c) =>
-        c.ranking.map((r) => [c.title, r.place, r.displayName || r.login, r.login, r.votes, String(r.pct).replace(".", ","), c.totalVotes])
+        c.ranking.map((r) => [
+          c.title,
+          r.place,
+          r.displayName || r.login,
+          r.login,
+          r.votes,
+          r.avgViewers ?? "",
+          r.avgSource === "manual" ? "вручну" : r.avgSource === "auto" ? "автозбір" : "немає",
+          String(r.score).replace(".", ","),
+          String(r.pct).replace(".", ","),
+          c.totalVotes,
+        ])
       );
       sendCsv(
         res,
         `${event.eventId}-results.csv`,
-        ["Категорія", "Місце", "Стрімер", "Логін", "Голосів", "Відсоток", "Усього голосів у категорії"],
+        [
+          "Категорія",
+          "Місце",
+          "Стрімер",
+          "Логін",
+          "Голосів",
+          "Середній онлайн",
+          "Джерело онлайну",
+          "Кінцева оцінка",
+          "Відсоток голосів",
+          "Усього голосів у категорії",
+        ],
         rows
       );
     } catch (e) {

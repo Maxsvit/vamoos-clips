@@ -62,3 +62,15 @@ alter table public.vc_seen_streamers enable row level security;
 alter table public.vc_seen_streamers add column if not exists viewers_sum bigint not null default 0;
 alter table public.vc_seen_streamers add column if not exists viewer_samples integer not null default 0;
 alter table public.vc_nominations add column if not exists needs_review boolean not null default false;
+
+-- 6) Середній онлайн, який адмін вписує вручну (для формули підсумків).
+--    Має пріоритет над даними автозбору. Безпечно виконувати повторно.
+create table if not exists public.vc_avg_overrides (
+  event_id text not null,
+  nominee_login text not null,
+  avg_viewers integer not null check (avg_viewers >= 0),
+  updated_by text,
+  updated_at timestamptz not null default now(),
+  primary key (event_id, nominee_login)
+);
+alter table public.vc_avg_overrides enable row level security;

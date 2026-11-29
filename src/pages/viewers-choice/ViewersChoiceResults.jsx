@@ -100,9 +100,9 @@ export default function ViewersChoiceResults() {
                 [String(data.avgPicksPerBallot).replace(".", ","), "У СЕРЕДНЬОМУ", "категорій на глядача"],
                 data.closestRace
                   ? [
-                      `${data.closestRace.margin}`,
+                      score(data.closestRace.margin),
                       "НАЙЩІЛЬНІША БОРОТЬБА",
-                      `${data.closestRace.title}: різниця ${data.closestRace.margin} ${votesWord(data.closestRace.margin)}`,
+                      `${data.closestRace.title}: різниця в оцінці ${score(data.closestRace.margin)}`,
                     ]
                   : [pad2(data.categories.length), "НОМІНАЦІЙ", "у цьому році"],
               ].map(([value, label, hint], i) => (
@@ -119,6 +119,13 @@ export default function ViewersChoiceResults() {
               ))}
             </div>
           </section>
+
+          {data.scoring && (
+            <p className="mx-auto m-0 max-w-[1320px] px-4 pt-6 text-sm leading-relaxed text-[var(--vc-muted)] sm:px-6">
+              Місця рахуються за кінцевою оцінкою: голоси ÷ ln(середній онлайн + 1). Так менші канали мають чесний шанс
+              проти великих. Онлайн, менший за {data.scoring.minAvg}, рахується як {data.scoring.minAvg}.
+            </p>
+          )}
 
           {data.isAdmin && (
             <div className="vc-mono mx-auto flex max-w-[1320px] flex-wrap items-center gap-3 px-4 pt-6 text-[13px] sm:px-6">
@@ -142,7 +149,7 @@ export default function ViewersChoiceResults() {
             {data.categories.map((c, i) => {
               const [winner, ...rest] = c.ranking;
               const runners = rest.slice(0, RUNNERS_UP);
-              const top = winner?.votes || 1;
+              const top = winner?.score || 1;
               const isOpen = open.has(c.id);
               return (
                 <section key={c.id} className="border-b border-[var(--vc-line)]">
@@ -173,7 +180,8 @@ export default function ViewersChoiceResults() {
                               {winner.displayName || winner.login}
                             </a>
                             <span className="vc-mono text-sm">
-                              {fmt(winner.votes)} {votesWord(winner.votes).toUpperCase()} · {String(winner.pct).replace(".", ",")}%
+                              ОЦІНКА {score(winner.score)} · {fmt(winner.votes)} {votesWord(winner.votes).toUpperCase()}
+                              {winner.avgViewers != null ? ` · ОНЛАЙН ${fmt(winner.avgViewers)}` : ""}
                             </span>
                           </div>
                         </div>
@@ -218,6 +226,11 @@ export default function ViewersChoiceResults() {
   );
 }
 
+/** Оцінка з комою, як у таблиці: 14,90 */
+function score(v) {
+  return Number(v ?? 0).toFixed(2).replace(".", ",");
+}
+
 function Line({ r, top, compact = false }) {
   return (
     <li className={`grid grid-cols-[44px_36px_minmax(0,1fr)_auto] items-center gap-4 border-t border-[var(--vc-line)] ${compact ? "py-2.5" : "py-3.5"}`}>
@@ -226,11 +239,14 @@ function Line({ r, top, compact = false }) {
       <span className="flex min-w-0 flex-col gap-2">
         <span className="vc-display truncate text-[15px] font-bold uppercase">{r.displayName || r.login}</span>
         <span className="h-1 bg-[#1f1f1d]">
-          <span className="block h-full bg-[var(--vc-fg)]" style={{ width: `${Math.max(2, (r.votes / top) * 100)}%` }} />
+          <span className="block h-full bg-[var(--vc-fg)]" style={{ width: `${Math.max(2, ((r.score ?? r.votes) / top) * 100)}%` }} />
         </span>
       </span>
-      <span className="vc-mono text-right text-[13px] text-[#c9c9c5]">
-        {fmt(r.votes)} <span className="text-[var(--vc-muted)]">· {String(r.pct).replace(".", ",")}%</span>
+      <span className="vc-mono flex flex-col items-end gap-0.5 text-right text-[13px] text-[#c9c9c5]">
+        <span>{score(r.score)}</span>
+        <span className="text-[11px] text-[var(--vc-muted)]">
+          {fmt(r.votes)} ГОЛ.{r.avgViewers != null ? ` · ${fmt(r.avgViewers)} ОНЛ.` : ""}
+        </span>
       </span>
     </li>
   );

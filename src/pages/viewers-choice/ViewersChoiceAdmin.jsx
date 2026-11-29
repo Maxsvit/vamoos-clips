@@ -56,6 +56,7 @@ export default function ViewersChoiceAdmin() {
             {[
               ["writeins", "Додані глядачами"],
               ["seen", "Автозбір укр. стрімерів"],
+              ["online", "Онлайн для підсумків"],
             ].map(([k, t]) => (
               <button
                 key={k}
@@ -71,7 +72,13 @@ export default function ViewersChoiceAdmin() {
               </button>
             ))}
           </div>
-          {tab === "writeins" ? <WriteIns onDenied={setDenied} /> : <Seen onDenied={setDenied} />}
+          {tab === "writeins" ? (
+            <WriteIns onDenied={setDenied} />
+          ) : tab === "seen" ? (
+            <Seen onDenied={setDenied} />
+          ) : (
+            <Online onDenied={setDenied} />
+          )}
         </div>
       )}
     </div>
@@ -233,6 +240,153 @@ function WriteIns({ onDenied }) {
           )}
         </section>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Середній онлайн для формули «голоси / ln(онлайн + 1)».
+ * Показує всіх, за кого вже голосували. Вписане вручну має пріоритет над автозбором.
+ */
+function Online({ onDenied }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const [drafts, setDrafts] = useState({});
+  const [onlyMissing, setOnlyMissing] = useState(false);
+  const [q, setQ] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      setData(await api("/api/vc/results"));
+      setError("");
+    } catch (e) {
+      if (e.status === 403 && !e.message.includes("Результати")) onDenied(e.message);
+      else setError(e.message);
+    }
+  }, [onDenied]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  /* Один рядок на стрімера: онлайн спільний для всіх номінацій. */
+  const people = useMemo(() => {
+    if (!data) return [];
+    const map = new Map();
+    for (const c of data.categories) {
+      for (const r of c.ranking) {
+        const p = map.get(r.login) || { ...r, votes: 0, cats: [] };
+        p.votes += r.votes;
+        p.cats.push(`${c.title}: #${r.place}`);
+        map.set(r.login, p);
+      }
+    }
+    return [...map.values()].sort(
+      (a, b) => Number(a.avgSource != null) - Number(b.avgSource != null) || b.votes - a.votes
+    );
+  }, [data]);
+
+  const save = async (loginName, value) => {
+    setBusy(loginName);
+    try {
+      await api("/api/vc/admin/avg", { login: loginName, avgViewers: value });
+      setDrafts((d) => {
+        const n = { ...d };
+        delete n[loginName];
+        return n;
+      });
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  if (error) return <p className="vc-mono text-sm text-[#ff8a7a]">✕ {error}</p>;
+  if (!data) return <p className="vc-mono text-sm text-[var(--vc-muted)]">ЗАВАНТАЖЕННЯ…</p>;
+
+  const needle = q.trim().toLowerCase();
+  const shown = people.filter(
+    (p) =>
+      (!onlyMissing || p.avgSource == null) &&
+      (!needle || p.login.includes(needle) || (p.displayName || "").toLowerCase().includes(needle))
+  );
+  const missing = people.filter((p) => p.avgSource == null).length;
+  const minAvg = data.scoring?.minAvg ?? 10;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <p className="m-0 max-w-[820px] text-sm leading-relaxed text-[var(--vc-muted)]">
+        Кінцева оцінка = голоси ÷ ln(середній онлайн + 1). Онлайн, менший за {minAvg}, рахується як {minAvg}.
+        Вписане тут значення важливіше за автозбір: автозбір бачить лише ефіри з 12 листопада. У кого онлайну немає
+        зовсім, той поки рахується як {minAvg}, тож таких краще заповнити першими.
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="vc-mono text-xs text-[var(--vc-muted)]">
+          {people.length} СТРІМЕРІВ З ГОЛОСАМИ · <span className={missing ? "text-[#ffe28a]" : ""}>{missing} БЕЗ ОНЛАЙНУ</span>
+        </span>
+        <label className="vc-mono flex cursor-pointer items-center gap-2 text-xs text-[var(--vc-fg)]">
+          <input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} />
+          ЛИШЕ БЕЗ ОНЛАЙНУ
+        </label>
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Пошук за ніком"
+          className="vc-mono min-h-[36px] w-full max-w-[260px] border border-[var(--vc-line)] bg-transparent px-3 text-xs text-[var(--vc-fg)] outline-none placeholder:text-[var(--vc-dim)]"
+        />
+      </div>
+      {shown.length === 0 ? (
+        <p className="vc-mono m-0 text-xs text-[var(--vc-dim)]">{people.length ? "НІКОГО НЕ ЗНАЙДЕНО" : "ЩЕ НІХТО НЕ ГОЛОСУВАВ"}</p>
+      ) : (
+        <div className="border-t border-[var(--vc-line)]">
+          {shown.map((p) => {
+            const draft = drafts[p.login] ?? "";
+            return (
+              <Row key={p.login} n={p}>
+                <span className="vc-mono text-xs leading-relaxed text-[var(--vc-muted)]">
+                  {p.votes} ГОЛ. ·{" "}
+                  {p.avgSource == null ? (
+                    <span className="text-[#ffe28a]">ОНЛАЙН НЕВІДОМИЙ</span>
+                  ) : (
+                    <span className="text-[var(--vc-fg)]">
+                      ОНЛАЙН {Number(p.avgViewers).toLocaleString("uk-UA")} ({p.avgSource === "manual" ? "ВРУЧНУ" : "АВТОЗБІР"})
+                    </span>
+                  )}
+                  <br />
+                  {p.cats.join(" · ")}
+                </span>
+                <form
+                  className="flex gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (draft.trim()) save(p.login, draft.trim());
+                  }}
+                >
+                  <input
+                    value={draft}
+                    onChange={(e) => setDrafts((d) => ({ ...d, [p.login]: e.target.value.replace(/[^\d]/g, "") }))}
+                    inputMode="numeric"
+                    placeholder="онлайн"
+                    aria-label={`Середній онлайн ${p.login}`}
+                    className="vc-mono min-h-[36px] w-[90px] border border-[var(--vc-line)] bg-transparent px-2 text-xs text-[var(--vc-fg)] outline-none placeholder:text-[var(--vc-dim)]"
+                  />
+                  <button type="submit" className={btn} disabled={!!busy || !draft.trim()}>
+                    ЗБЕРЕГТИ
+                  </button>
+                  {p.avgSource === "manual" && (
+                    <button type="button" className={btn} disabled={!!busy} onClick={() => save(p.login, null)}>
+                      СКИНУТИ
+                    </button>
+                  )}
+                </form>
+              </Row>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
