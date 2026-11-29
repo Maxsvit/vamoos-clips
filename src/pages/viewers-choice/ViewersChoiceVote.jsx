@@ -323,7 +323,13 @@ function Ballot({ data, onReload, preview = false }) {
                 {query ? `НІКОГО НЕ ЗНАЙДЕНО ЗА «${query}»` : "У ЦІЙ КАТЕГОРІЇ ЩЕ НЕМАЄ НОМІНАНТІВ"}
               </p>
             ) : (
-              <div className="grid grid-cols-2 border-l border-t border-[var(--vc-line)] sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]">
+              <div
+                className={`grid border-l border-t border-[var(--vc-line)] ${
+                  current.photoCards
+                    ? "grid-cols-1 min-[480px]:grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(260px,1fr))]"
+                    : "grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]"
+                }`}
+              >
                 {nominees.map((n, i) => {
                   const sel = pickedHere === n.login;
                   return (
@@ -343,11 +349,24 @@ function Ballot({ data, onReload, preview = false }) {
                           <span>#{pad2(i + 1)}</span>
                           <span>{sel ? "● ОБРАНО" : "○ ОБРАТИ"}</span>
                         </span>
-                        <Avatar src={n.avatarUrl} label={n.login} className="aspect-square w-full text-5xl" />
+                        {n.photoUrl ? (
+                          <Avatar src={n.photoUrl} label={n.login} className="aspect-[4/5] w-full text-5xl" />
+                        ) : (
+                          <Avatar src={n.avatarUrl} label={n.login} className="aspect-square w-full text-5xl" />
+                        )}
                         <span className="flex min-w-0 flex-col gap-1">
-                          <span className="vc-display truncate text-[15px] font-bold uppercase tracking-[-0.01em]">
-                            {n.displayName || n.login}
+                          <span
+                            className={`vc-display font-bold uppercase tracking-[-0.01em] ${
+                              n.photoUrl ? "text-[17px] leading-tight" : "truncate text-[15px]"
+                            }`}
+                          >
+                            {n.title || n.displayName || n.login}
                           </span>
+                          {n.caption && (
+                            <span className={`text-[13px] leading-snug ${sel ? "text-[#2a1650]" : "text-[var(--vc-muted)]"}`}>
+                              {n.caption}
+                            </span>
+                          )}
                           {n.onlyMe ? (
                             <span className={`vc-mono text-[10px] ${sel ? "text-[#2a1650]" : "text-[#ffe28a]"}`}>
                               ВИДНО ЛИШЕ ВАМ · {n.count}/{event.writeIns.threshold}
@@ -413,7 +432,7 @@ function Ballot({ data, onReload, preview = false }) {
                     <span className="vc-mono text-[13px] text-[var(--vc-muted)]">{pad2(i + 1)}</span>
                     <span className="text-[15px] font-semibold uppercase tracking-[0.04em] text-[var(--vc-muted)]">{c.title}</span>
                     <span className="col-start-2 flex min-w-0 items-center gap-3 sm:col-start-auto">
-                      {n && <Avatar src={n.avatarUrl} label={n.login} className="h-9 w-9 shrink-0 text-xs" />}
+                      {n && <Avatar src={n.photoUrl || n.avatarUrl} label={n.login} className="h-9 w-9 shrink-0 text-xs" />}
                       <span
                         className={`vc-display truncate text-lg font-bold uppercase ${n ? "text-[var(--vc-accent)]" : "text-[var(--vc-dim)]"}`}
                       >

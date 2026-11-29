@@ -165,9 +165,11 @@ export default function ViewersChoiceResults() {
                       {winner ? (
                         <div className="flex items-stretch bg-[var(--vc-accent)] text-[var(--vc-bg)]">
                           <Avatar
-                            src={winner.avatarUrl}
+                            src={winner.photoUrl || winner.avatarUrl}
                             label={winner.login}
-                            className="aspect-square w-[120px] shrink-0 border-r border-[var(--vc-bg)] text-4xl sm:w-[140px]"
+                            className={`${
+                              winner.photoUrl ? "aspect-[4/5] w-[140px] sm:w-[180px]" : "aspect-square w-[120px] sm:w-[140px]"
+                            } shrink-0 border-r border-[var(--vc-bg)] text-4xl`}
                           />
                           <div className="flex min-w-0 flex-col justify-between gap-3 p-5">
                             <span className="vc-mono text-xs">★ ПЕРЕМОЖЕЦЬ</span>
@@ -177,8 +179,9 @@ export default function ViewersChoiceResults() {
                               rel="noreferrer"
                               className="vc-display truncate text-[clamp(22px,2.6vw,34px)] font-black uppercase leading-none tracking-[-0.03em] text-[var(--vc-bg)] no-underline hover:underline"
                             >
-                              {winner.displayName || winner.login}
+                              {winner.title || winner.displayName || winner.login}
                             </a>
+                            {winner.caption && <span className="text-sm leading-snug">{winner.caption}</span>}
                             <span className="vc-mono text-sm">
                               ОЦІНКА {score(winner.score)} · {fmt(winner.votes)} {votesWord(winner.votes).toUpperCase()}
                               {winner.avgViewers != null ? ` · ОНЛАЙН ${fmt(winner.avgViewers)}` : ""}
@@ -235,9 +238,9 @@ function Line({ r, top, compact = false }) {
   return (
     <li className={`grid grid-cols-[44px_36px_minmax(0,1fr)_auto] items-center gap-4 border-t border-[var(--vc-line)] ${compact ? "py-2.5" : "py-3.5"}`}>
       <span className="vc-mono text-[13px] text-[var(--vc-muted)]">#{pad2(r.place)}</span>
-      <Avatar src={r.avatarUrl} label={r.login} className="h-9 w-9 text-xs" />
+      <Avatar src={r.photoUrl || r.avatarUrl} label={r.login} className="h-9 w-9 text-xs" />
       <span className="flex min-w-0 flex-col gap-2">
-        <span className="vc-display truncate text-[15px] font-bold uppercase">{r.displayName || r.login}</span>
+        <span className="vc-display truncate text-[15px] font-bold uppercase">{r.title || r.displayName || r.login}</span>
         <span className="h-1 bg-[#1f1f1d]">
           <span className="block h-full bg-[var(--vc-fg)]" style={{ width: `${Math.max(2, ((r.score ?? r.votes) / top) * 100)}%` }} />
         </span>

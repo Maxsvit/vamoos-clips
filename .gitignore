@@ -33,3 +33,4 @@ server/clip-month-pool.json
 .env
 # Локальні голоси Viewers Choice (якщо без Supabase)
 server/viewers-choice/votes-*.json
+server/viewers-choice/votes-photos/

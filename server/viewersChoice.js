@@ -21,6 +21,7 @@ import fs from "fs/promises";
 import path from "path";
 import fetch from "node-fetch";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+import express from "express";
 
 const PHASES = new Set(["soon", "voting", "closed", "results"]);
 const PROFILE_TTL = 12 * 60 * 60 * 1000;
@@ -72,7 +73,9 @@ export function registerViewersChoiceRoutes(app, opts) {
   /** Мінімум середніх глядачів: менші канали з автозбору не пропонуються, а додані глядачами йдуть на перевірку. */
   const minAvgViewers = Math.max(0, parseInt(String(process.env.VC_MIN_AVG_VIEWERS ?? "10"), 10) || 0);
   /** Чи є в базі нові колонки (viewers_sum, needs_review). Якщо SQL ще не виконано — працюємо без них. */
-  const schema = { seenAvg: true, reviewFlag: true, avgTable: true };
+  const schema = { seenAvg: true, reviewFlag: true, avgTable: true, photoTable: true };
+  const PHOTO_BUCKET = "vc-photos";
+  const photoDir = path.join(dataDir, "votes-photos");
   /** Формула підсумків: оцінка = голоси / ln(онлайн + 1), онлайн рахується щонайменше як scoreMinAvg. */
   const scoreMinAvg = Math.max(1, parseInt(String(process.env.VC_SCORE_MIN_AVG ?? "10"), 10) || 10);
   const missingTable = (e, table) => {
@@ -112,6 +115,8 @@ export function registerViewersChoiceRoutes(app, opts) {
         title: String(c.title),
         description: String(c.description || ""),
         suggestGames: Array.isArray(c.suggestGames) ? c.suggestGames.map(String) : [],
+        /* Картки з фото (косплей): фото й підпис адмін завантажує в адмінці. */
+        photoCards: c.photoCards === true,
         nominees: [...new Set((c.nominees || []).map(normalizeLogin).filter(Boolean))],
       })),
     };
@@ -268,9 +273,10 @@ export function registerViewersChoiceRoutes(app, opts) {
           nominations: j.nominations || [],
           overrides: j.overrides || {},
           avgOverrides: j.avgOverrides || {},
+          photos: j.photos || [],
         };
       } catch {
-        return { ballots: {}, nominations: [], overrides: {}, avgOverrides: {} };
+        return { ballots: {}, nominations: [], overrides: {}, avgOverrides: {}, photos: [] };
       }
     },
     async write(eventId, data) {
@@ -510,6 +516,110 @@ export function registerViewersChoiceRoutes(app, opts) {
       await fileStore.write(eventId, d);
     },
 
+    /** Фото-картки: [{ categoryId, login, title, caption, photoUrl, photoPath }] */
+    async listPhotos(eventId) {
+      const sb = getSupabase();
+      if (sb) {
+        if (!schema.photoTable) return [];
+        const { data, error } = await sb
+          .from("vc_photo_nominees")
+          .select("category_id, nominee_login, title, caption, photo_path, updated_at")
+          .eq("event_id", eventId)
+          .order("created_at", { ascending: true });
+        if (error && missingTable(error, "vc_photo_nominees")) {
+          schema.photoTable = false;
+          console.error("[vc] немає таблиці vc_photo_nominees — виконай server/supabase/viewers_choice.sql");
+          return [];
+        }
+        if (error) throw error;
+        return (data || []).map((r) => ({
+          categoryId: r.category_id,
+          login: r.nominee_login,
+          title: r.title || "",
+          caption: r.caption || "",
+          photoPath: r.photo_path,
+          photoUrl: r.photo_path
+            ? `${sb.storage.from(PHOTO_BUCKET).getPublicUrl(r.photo_path).data.publicUrl}?v=${Date.parse(r.updated_at) || 0}`
+            : null,
+        }));
+      }
+      return (await fileStore.read(eventId)).photos.map((x) => ({
+        ...x,
+        photoUrl: x.photoPath ? `/api/vc/photos/${encodeURIComponent(x.photoPath)}` : null,
+      }));
+    },
+
+    /** Зберегти фото (Buffer або null — лишити старе) і підписи. */
+    async savePhoto(eventId, { categoryId, login, title, caption, image, ext, contentType }, adminLogin) {
+      const sb = getSupabase();
+      const prev = (await this.listPhotos(eventId)).find((x) => x.categoryId === categoryId && x.login === login);
+      let photoPath = prev?.photoPath || null;
+      if (image) photoPath = `${eventId}/${categoryId}/${login}-${Date.now()}.${ext}`;
+      if (!photoPath) throw new Error("Додай фото");
+      if (sb) {
+        if (image) {
+          const up = await sb.storage.from(PHOTO_BUCKET).upload(photoPath, image, { contentType, upsert: true });
+          if (up.error) {
+            throw new Error(
+              /bucket/i.test(up.error.message || "")
+                ? "Немає сховища vc-photos: виконай server/supabase/viewers_choice.sql у Supabase"
+                : `Не вдалося завантажити фото: ${up.error.message}`
+            );
+          }
+        }
+        const { error } = await sb.from("vc_photo_nominees").upsert(
+          {
+            event_id: eventId,
+            category_id: categoryId,
+            nominee_login: login,
+            title,
+            caption,
+            photo_path: photoPath,
+            updated_by: adminLogin,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "event_id,category_id,nominee_login" }
+        );
+        if (error && missingTable(error, "vc_photo_nominees")) {
+          throw new Error("Немає таблиці vc_photo_nominees: виконай server/supabase/viewers_choice.sql у Supabase");
+        }
+        if (error) throw error;
+        schema.photoTable = true;
+        if (image && prev?.photoPath && prev.photoPath !== photoPath) {
+          await sb.storage.from(PHOTO_BUCKET).remove([prev.photoPath]).catch(() => {});
+        }
+        return;
+      }
+      if (image) {
+        await fs.mkdir(photoDir, { recursive: true });
+        await fs.writeFile(path.join(photoDir, photoPath.replace(/\//g, "__")), image);
+      }
+      const d = await fileStore.read(eventId);
+      d.photos = d.photos.filter((x) => !(x.categoryId === categoryId && x.login === login));
+      d.photos.push({ categoryId, login, title, caption, photoPath: photoPath.replace(/\//g, "__") });
+      await fileStore.write(eventId, d);
+    },
+
+    async deletePhoto(eventId, categoryId, login) {
+      const sb = getSupabase();
+      const prev = (await this.listPhotos(eventId)).find((x) => x.categoryId === categoryId && x.login === login);
+      if (sb) {
+        const { error } = await sb
+          .from("vc_photo_nominees")
+          .delete()
+          .eq("event_id", eventId)
+          .eq("category_id", categoryId)
+          .eq("nominee_login", login);
+        if (error) throw error;
+        if (prev?.photoPath) await sb.storage.from(PHOTO_BUCKET).remove([prev.photoPath]).catch(() => {});
+        return;
+      }
+      const d = await fileStore.read(eventId);
+      d.photos = d.photos.filter((x) => !(x.categoryId === categoryId && x.login === login));
+      await fileStore.write(eventId, d);
+      if (prev?.photoPath) await fs.unlink(path.join(photoDir, prev.photoPath)).catch(() => {});
+    },
+
     /** Середні з автозбору для конкретних логінів: Map(login -> число | null) */
     async seenAverages(logins) {
       const out = new Map();
@@ -663,10 +773,20 @@ export function registerViewersChoiceRoutes(app, opts) {
         return {};
       }),
     ]);
+    const photoList = await withTimeout(store.listPhotos(event.eventId), 5000, "photos").catch((e) => {
+      console.error("[vc] photos unavailable:", shortErr(e));
+      return [];
+    });
     const { threshold, languages } = event.writeIns;
 
     const categories = event.categories.map((c) => {
-      const base = new Set(c.nominees.filter((l) => !event.blocked.has(l)));
+      /* Фото-картки, які адмін додав у цю категорію: login -> { title, caption, photoUrl } */
+      const photos = new Map(
+        photoList
+          .filter((x) => x.categoryId === c.id && !event.blocked.has(x.login))
+          .map((x) => [x.login, { title: x.title, caption: x.caption, photoUrl: x.photoUrl }])
+      );
+      const base = new Set([...photos.keys(), ...c.nominees.filter((l) => !event.blocked.has(l))]);
       const writeIns = new Map(); // login -> { by:Set, language }
       for (const n of noms) {
         if (n.categoryId !== c.id || event.blocked.has(n.login)) continue;
@@ -710,7 +830,18 @@ export function registerViewersChoiceRoutes(app, opts) {
           .filter((k) => k.startsWith(`${c.id}|`) && overrides[k] === "hidden")
           .map((k) => k.slice(c.id.length + 1))
       );
-      return { id: c.id, title: c.title, description: c.description, visible, pending, hidden, writeIns, statusOf };
+      return {
+        id: c.id,
+        title: c.title,
+        description: c.description,
+        photoCards: c.photoCards,
+        photos,
+        visible,
+        pending,
+        hidden,
+        writeIns,
+        statusOf,
+      };
     });
 
     const allLogins = [
@@ -806,9 +937,10 @@ export function registerViewersChoiceRoutes(app, opts) {
         }
       }
 
-      const card = (n, extra = {}) => ({
+      const card = (n, extra = {}, c = null) => ({
         login: n.login,
         ...board.profiles[n.login],
+        ...(c?.photos.get(n.login) || {}),
         ...(n.source === "viewers" ? { addedByViewers: true } : {}),
         ...extra,
       });
@@ -833,10 +965,11 @@ export function registerViewersChoiceRoutes(app, opts) {
           id: c.id,
           title: c.title,
           description: c.description,
+          photoCards: c.photoCards,
           nominees: [
-            ...c.visible.map((n) => card(n)),
+            ...c.visible.map((n) => card(n, {}, c)),
             ...(uid
-              ? c.pending.filter((p) => p.by.has(uid)).map((p) => card(p, { onlyMe: true, count: p.count }))
+              ? c.pending.filter((p) => p.by.has(uid)).map((p) => card(p, { onlyMe: true, count: p.count }, c))
               : []),
           ],
         })),
@@ -1026,6 +1159,7 @@ export function registerViewersChoiceRoutes(app, opts) {
           return {
             place,
             ...profiles[r.login],
+            ...(c.photos.get(r.login) || {}),
             ...r,
             pct: total ? Math.round((r.votes / total) * 1000) / 10 : 0,
           };
@@ -1037,6 +1171,7 @@ export function registerViewersChoiceRoutes(app, opts) {
       return {
         id: c.id,
         title: c.title,
+        photoCards: c.photoCards,
         totalVotes: total,
         participationPct: ballots.length ? Math.round((total / ballots.length) * 1000) / 10 : 0,
         nomineesWithVotes: ranking.length,
@@ -1169,6 +1304,111 @@ export function registerViewersChoiceRoutes(app, opts) {
       console.error("[vc] admin override:", shortErr(e));
       res.status(500).json({ success: false, error: "Не вдалося зберегти" });
     }
+  });
+
+  /* ---- фото-картки (косплей) ---- */
+  const IMAGE_TYPES = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+  };
+  const looksLikeImage = (b) =>
+    b.length > 12 &&
+    ((b[0] === 0xff && b[1] === 0xd8) || // jpeg
+      (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) || // png
+      (b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP"));
+
+  app.get("/api/vc/admin/photos", requireAdmin, async (_req, res) => {
+    try {
+      const event = await loadEvent();
+      const items = await store.listPhotos(event.eventId);
+      const profiles = await getProfiles([...new Set(items.map((x) => x.login))]);
+      res.set("Cache-Control", "no-store");
+      res.json({
+        success: true,
+        ready: !getSupabase() || schema.photoTable,
+        categories: event.categories.filter((c) => c.photoCards).map((c) => ({ id: c.id, title: c.title })),
+        items: items.map((x) => ({ ...x, ...profiles[x.login], title: x.title, missing: profileCache.get(x.login)?.exists === false })),
+      });
+    } catch (e) {
+      console.error("[vc] admin photos:", shortErr(e));
+      res.status(500).json({ success: false, error: "Помилка сервера" });
+    }
+  });
+
+  /** Тіло — саме зображення (jpeg/png/webp), підписи — у query. Без тіла оновлюються лише підписи. */
+  app.post(
+    "/api/vc/admin/photo",
+    requireAdmin,
+    express.raw({ type: Object.keys(IMAGE_TYPES), limit: "8mb" }),
+    async (req, res) => {
+      try {
+        const event = await loadEvent();
+        const categoryId = String(req.query.categoryId || "");
+        const cat = event.categories.find((c) => c.id === categoryId);
+        if (!cat?.photoCards) return res.status(400).json({ success: false, error: "Ця категорія без фото-карток" });
+        const login = normalizeLogin(req.query.login);
+        if (!login) return res.status(400).json({ success: false, error: "Впиши нік Twitch" });
+        if (event.blocked.has(login)) return res.status(400).json({ success: false, error: "Цей канал у чорному списку" });
+        const clip = (v, n) => String(v || "").trim().slice(0, n);
+        const image = Buffer.isBuffer(req.body) && req.body.length ? req.body : null;
+        const contentType = String(req.get("content-type") || "").split(";")[0].trim();
+        if (image && (!IMAGE_TYPES[contentType] || !looksLikeImage(image))) {
+          return res.status(400).json({ success: false, error: "Підходять лише JPG, PNG або WEBP" });
+        }
+        const prof = (await getProfiles([login]))[login];
+        if (profileCache.get(login)?.exists === false) {
+          return res.status(400).json({ success: false, error: `Каналу twitch.tv/${login} не існує` });
+        }
+        await store.savePhoto(
+          event.eventId,
+          {
+            categoryId,
+            login,
+            title: clip(req.query.title, 80),
+            caption: clip(req.query.caption, 140),
+            image,
+            ext: IMAGE_TYPES[contentType],
+            contentType,
+          },
+          String(req.session.twitchUser.login || "")
+        );
+        invalidateBoard();
+        res.json({ success: true, login, displayName: prof?.displayName || login });
+      } catch (e) {
+        console.error("[vc] admin photo:", shortErr(e));
+        const msg = String(e?.message || "");
+        res.status(500).json({
+          success: false,
+          error: /^(Немає|Додай|Не вдалося завантажити)/.test(msg) ? msg : "Не вдалося зберегти",
+        });
+      }
+    }
+  );
+
+  app.post("/api/vc/admin/photo/delete", requireAdmin, async (req, res) => {
+    try {
+      const event = await loadEvent();
+      const login = normalizeLogin(req.body?.login);
+      const categoryId = String(req.body?.categoryId || "");
+      if (!login || !categoryId) return res.status(400).json({ success: false, error: "Немає даних" });
+      await store.deletePhoto(event.eventId, categoryId, login);
+      invalidateBoard();
+      res.json({ success: true });
+    } catch (e) {
+      console.error("[vc] admin photo delete:", shortErr(e));
+      res.status(500).json({ success: false, error: "Не вдалося видалити" });
+    }
+  });
+
+  /* Без Supabase (локальна розробка) фото лежать у файлах. */
+  app.get("/api/vc/photos/:name", async (req, res) => {
+    const name = path.basename(String(req.params.name || ""));
+    if (getSupabase() || !/^[\w.-]+$/.test(name)) return res.status(404).end();
+    res.set("Cache-Control", "public, max-age=3600");
+    res.sendFile(path.join(photoDir, name), (err) => {
+      if (err && !res.headersSent) res.status(404).end();
+    });
   });
 
   app.post("/api/vc/admin/avg", requireAdmin, async (req, res) => {

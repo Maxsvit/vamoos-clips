@@ -74,3 +74,24 @@ create table if not exists public.vc_avg_overrides (
   primary key (event_id, nominee_login)
 );
 alter table public.vc_avg_overrides enable row level security;
+
+-- 7) Фото-картки номінантів (косплей): фото в Storage, підписи в таблиці.
+--    Безпечно виконувати повторно.
+create table if not exists public.vc_photo_nominees (
+  event_id text not null,
+  category_id text not null,
+  nominee_login text not null,
+  title text,
+  caption text,
+  photo_path text not null,
+  updated_by text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (event_id, category_id, nominee_login)
+);
+alter table public.vc_photo_nominees enable row level security;
+
+-- Публічне сховище для фото (читати може будь-хто, записує лише сервер через service_role).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('vc-photos', 'vc-photos', true, 8388608, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = true;

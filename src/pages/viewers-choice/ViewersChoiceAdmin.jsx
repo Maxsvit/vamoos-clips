@@ -57,6 +57,7 @@ export default function ViewersChoiceAdmin() {
               ["writeins", "Додані глядачами"],
               ["seen", "Автозбір укр. стрімерів"],
               ["online", "Онлайн для підсумків"],
+              ["photos", "Косплей"],
             ].map(([k, t]) => (
               <button
                 key={k}
@@ -76,6 +77,8 @@ export default function ViewersChoiceAdmin() {
             <WriteIns onDenied={setDenied} />
           ) : tab === "seen" ? (
             <Seen onDenied={setDenied} />
+          ) : tab === "photos" ? (
+            <Photos onDenied={setDenied} />
           ) : (
             <Online onDenied={setDenied} />
           )}
@@ -387,6 +390,235 @@ function Online({ onDenied }) {
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Стискаємо фото в браузері: WEBP, довша сторона до 1400 px. */
+async function shrinkImage(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  const blob = await new Promise((ok) => canvas.toBlob(ok, "image/webp", 0.86));
+  return blob && blob.type === "image/webp" ? blob : file;
+}
+
+const emptyForm = { login: "", title: "", caption: "", file: null, preview: "" };
+
+/** Фото-картки (косплей): нік, підписи й фото. Картка одразу з'являється в голосуванні. */
+function Photos({ onDenied }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [categoryId, setCategoryId] = useState("");
+  const [form, setForm] = useState(emptyForm);
+  const [editing, setEditing] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const j = await api("/api/vc/admin/photos");
+      setData(j);
+      setCategoryId((id) => id || j.categories[0]?.id || "");
+      setError("");
+    } catch (e) {
+      if (e.status === 403) onDenied(e.message);
+      else setError(e.message);
+    }
+  }, [onDenied]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => () => form.preview && URL.revokeObjectURL(form.preview), [form.preview]);
+
+  const pickFile = (file) => {
+    if (!file) return;
+    setForm((f) => ({ ...f, file, preview: URL.createObjectURL(file) }));
+  };
+
+  const reset = () => {
+    setForm(emptyForm);
+    setEditing(false);
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    setNote("");
+    try {
+      const blob = form.file ? await shrinkImage(form.file) : null;
+      const qs = new URLSearchParams({ categoryId, login: form.login, title: form.title, caption: form.caption });
+      const r = await fetch(apiUrl(`/api/vc/admin/photo?${qs}`), {
+        method: "POST",
+        credentials: "include",
+        headers: blob ? { "Content-Type": blob.type } : undefined,
+        body: blob || undefined,
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.success) throw new Error(j.error || `Помилка ${r.status}`);
+      setNote(`${j.displayName} ${editing ? "оновлено" : "додано"}. Картка вже в голосуванні.`);
+      reset();
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (item) => {
+    if (!window.confirm(`Прибрати ${item.title || item.displayName || item.login} з номінації разом із фото?`)) return;
+    setBusy(true);
+    try {
+      await api("/api/vc/admin/photo/delete", { categoryId: item.categoryId, login: item.login });
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!data) {
+    return error ? (
+      <p className="vc-mono text-sm text-[#ff8a7a]">✕ {error}</p>
+    ) : (
+      <p className="vc-mono text-sm text-[var(--vc-muted)]">ЗАВАНТАЖЕННЯ…</p>
+    );
+  }
+  if (!data.categories.length) {
+    return (
+      <p className="m-0 text-sm text-[var(--vc-muted)]">
+        Немає номінацій з фото-картками. Познач потрібну в server/viewers-choice/2026.json як "photoCards": true.
+      </p>
+    );
+  }
+
+  const items = data.items.filter((x) => x.categoryId === categoryId);
+  const field =
+    "vc-mono min-h-[44px] w-full border border-[var(--vc-line)] bg-transparent px-3 text-sm text-[var(--vc-fg)] outline-none placeholder:text-[var(--vc-dim)] focus:border-[var(--vc-muted)]";
+
+  return (
+    <div className="flex flex-col gap-8">
+      {!data.ready && (
+        <p className="vc-mono m-0 border border-[#3a2f12] bg-[#1d1a0a] p-3 text-xs leading-relaxed text-[#ffe28a]">
+          У SUPABASE ЩЕ НЕМАЄ ТАБЛИЦІ ДЛЯ ФОТО. ВИКОНАЙ server/supabase/viewers_choice.sql У SQL EDITOR.
+        </p>
+      )}
+
+      {data.categories.length > 1 && (
+        <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={`${field} max-w-[320px]`}>
+          {data.categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.title}
+            </option>
+          ))}
+        </select>
+      )}
+
+      <form onSubmit={submit} className="grid gap-5 border border-[var(--vc-line)] p-5 sm:grid-cols-[200px_minmax(0,1fr)]">
+        <label className="flex aspect-[4/5] w-full max-w-[200px] cursor-pointer items-center justify-center overflow-hidden border border-dashed border-[var(--vc-line)] text-center hover:border-[var(--vc-muted)]">
+          {form.preview ? (
+            <img src={form.preview} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <span className="vc-mono px-3 text-xs text-[var(--vc-muted)]">
+              {editing ? "НОВЕ ФОТО (НЕОБОВ'ЯЗКОВО)" : "+ ФОТО"}
+              <br />
+              JPG · PNG · WEBP
+            </span>
+          )}
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="sr-only"
+            onChange={(e) => pickFile(e.target.files?.[0])}
+          />
+        </label>
+        <div className="flex flex-col gap-3">
+          <h2 className="vc-display m-0 text-lg font-bold uppercase">{editing ? `Редагувати: ${form.login}` : "Додати косплей"}</h2>
+          <input
+            value={form.login}
+            onChange={(e) => setForm((f) => ({ ...f, login: e.target.value }))}
+            placeholder="Нік Twitch, напр. thetremba"
+            disabled={editing}
+            required
+            className={field}
+          />
+          <input
+            value={form.title}
+            onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+            placeholder="Ім'я на картці (необов'язково), напр. TheTremba × NeTremba"
+            maxLength={80}
+            className={field}
+          />
+          <input
+            value={form.caption}
+            onChange={(e) => setForm((f) => ({ ...f, caption: e.target.value }))}
+            placeholder="Образ, напр. Джейсон і Люсія · GTA 6"
+            maxLength={140}
+            className={field}
+          />
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              disabled={busy || !form.login.trim() || (!editing && !form.file)}
+              className="vc-display min-h-[44px] cursor-pointer bg-[var(--vc-accent)] px-5 text-sm font-bold uppercase text-[var(--vc-bg)] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {busy ? "Зберігаємо…" : editing ? "Зберегти" : "Додати"}
+            </button>
+            {editing && (
+              <button type="button" className={btn} onClick={reset}>
+                СКАСУВАТИ
+              </button>
+            )}
+          </div>
+          {note && <p className="vc-mono m-0 text-xs text-[var(--vc-accent)]">● {note}</p>}
+          {error && <p className="vc-mono m-0 text-xs text-[#ff8a7a]">✕ {error}</p>}
+        </div>
+      </form>
+
+      <div className="flex flex-col gap-3">
+        <span className="vc-mono text-xs text-[var(--vc-muted)]">{items.length} У НОМІНАЦІЇ</span>
+        {items.length === 0 ? (
+          <p className="vc-mono m-0 text-xs text-[var(--vc-dim)]">ЩЕ НІКОГО НЕМАЄ</p>
+        ) : (
+          <div className="grid grid-cols-2 border-l border-t border-[var(--vc-line)] sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
+            {items.map((x) => (
+              <div key={x.login} className="flex flex-col gap-2 border-b border-r border-[var(--vc-line)] p-3">
+                <Avatar src={x.photoUrl} label={x.login} className="aspect-[4/5] w-full text-4xl" />
+                <span className="vc-display text-sm font-bold uppercase leading-tight">{x.title || x.displayName || x.login}</span>
+                {x.caption && <span className="text-xs text-[var(--vc-muted)]">{x.caption}</span>}
+                <span className="vc-mono text-[11px] text-[var(--vc-dim)]">twitch.tv/{x.login}</span>
+                {x.missing && <span className="vc-mono text-[11px] text-[#ffe28a]">НЕ ЗНАЙДЕНО НА TWITCH</span>}
+                <span className="mt-auto flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    className={btn}
+                    disabled={busy}
+                    onClick={() => {
+                      setForm({ ...emptyForm, login: x.login, title: x.title || "", caption: x.caption || "" });
+                      setEditing(true);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                  >
+                    ЗМІНИТИ
+                  </button>
+                  <button type="button" className={btn} disabled={busy} onClick={() => remove(x)}>
+                    ПРИБРАТИ
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

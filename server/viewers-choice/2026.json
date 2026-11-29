@@ -1096,6 +1096,7 @@
       "title": "Косплей року",
       "description": "Найкращий косплей на стримі цього року.",
       "suggestGames": [],
+      "photoCards": true,
       "nominees": []
     },
     {
