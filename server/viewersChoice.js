@@ -118,7 +118,7 @@ export function registerViewersChoiceRoutes(app, opts) {
         /* Картки з фото (косплей): фото й підпис адмін завантажує в адмінці. */
         photoCards: c.photoCards === true,
         /* Нових від глядачів показуємо лише після схвалення адміном (напр. стрімер/стрімеркиня). */
-        writeInReview: c.writeInReview === true,
+        writeInReview: c.writeInReview === true || w.requireApproval === true,
         /* Хто є в цій номінації, того не можна додати сюди (стрімер року ↔ стрімеркиня року). */
         oppositeOf: c.oppositeOf ? String(c.oppositeOf) : null,
         nominees: [...new Set((c.nominees || []).map(normalizeLogin).filter(Boolean))],

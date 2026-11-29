@@ -11,6 +11,7 @@
   ],
   "writeIns": {
     "enabled": true,
+    "requireApproval": true,
     "threshold": 1,
     "maxPerUserPerCategory": 3,
     "languages": [
