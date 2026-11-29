@@ -56,7 +56,7 @@ export default function ViewersChoiceAdmin() {
             {[
               ["writeins", "Додані глядачами"],
               ["seen", "Автозбір укр. стрімерів"],
-              ["online", "Онлайн для підсумків"],
+              ["online", "Підрахунок і онлайн"],
               ["photos", "Косплей"],
             ].map(([k, t]) => (
               <button
@@ -249,8 +249,8 @@ function WriteIns({ onDenied }) {
 }
 
 /**
- * Середній онлайн для формули «голоси / ln(онлайн + 1)».
- * Показує всіх, за кого вже голосували. Вписане вручну має пріоритет над автозбором.
+ * Підрахунок наживо: кожна номінація — таблиця за кінцевою оцінкою (голоси / ln(онлайн + 1)).
+ * Онлайн вписується один раз на стрімера і діє в усіх номінаціях.
  */
 function Online({ onDenied }) {
   const [data, setData] = useState(null);
@@ -258,6 +258,7 @@ function Online({ onDenied }) {
   const [busy, setBusy] = useState("");
   const [drafts, setDrafts] = useState({});
   const [onlyMissing, setOnlyMissing] = useState(false);
+  const [top, setTop] = useState(10);
   const [q, setQ] = useState("");
 
   const load = useCallback(async () => {
@@ -273,23 +274,6 @@ function Online({ onDenied }) {
   useEffect(() => {
     load();
   }, [load]);
-
-  /* Один рядок на стрімера: онлайн спільний для всіх номінацій. */
-  const people = useMemo(() => {
-    if (!data) return [];
-    const map = new Map();
-    for (const c of data.categories) {
-      for (const r of c.ranking) {
-        const p = map.get(r.login) || { ...r, votes: 0, cats: [] };
-        p.votes += r.votes;
-        p.cats.push(`${c.title}: #${r.place}`);
-        map.set(r.login, p);
-      }
-    }
-    return [...map.values()].sort(
-      (a, b) => Number(a.avgSource != null) - Number(b.avgSource != null) || b.votes - a.votes
-    );
-  }, [data]);
 
   const save = async (loginName, value) => {
     setBusy(loginName);
@@ -308,29 +292,47 @@ function Online({ onDenied }) {
     }
   };
 
-  if (error) return <p className="vc-mono text-sm text-[#ff8a7a]">✕ {error}</p>;
+  const missingTotal = useMemo(() => {
+    if (!data) return 0;
+    const s = new Set();
+    for (const c of data.categories) for (const r of c.ranking.slice(0, top || undefined)) if (r.avgSource == null) s.add(r.login);
+    return s.size;
+  }, [data, top]);
+
+  if (error && !data) return <p className="vc-mono text-sm text-[#ff8a7a]">✕ {error}</p>;
   if (!data) return <p className="vc-mono text-sm text-[var(--vc-muted)]">ЗАВАНТАЖЕННЯ…</p>;
 
-  const needle = q.trim().toLowerCase();
-  const shown = people.filter(
-    (p) =>
-      (!onlyMissing || p.avgSource == null) &&
-      (!needle || p.login.includes(needle) || (p.displayName || "").toLowerCase().includes(needle))
-  );
-  const missing = people.filter((p) => p.avgSource == null).length;
   const minAvg = data.scoring?.minAvg ?? 10;
+  const needle = q.trim().toLowerCase();
+  const fmt = (n) => Number(n).toLocaleString("uk-UA");
+  const score = (v) => Number(v ?? 0).toFixed(2).replace(".", ",");
+  const cell = "vc-mono px-3 py-2.5 text-xs";
 
   return (
-    <div className="flex flex-col gap-6">
-      <p className="m-0 max-w-[820px] text-sm leading-relaxed text-[var(--vc-muted)]">
-        Кінцева оцінка = голоси ÷ ln(середній онлайн + 1). Онлайн, менший за {minAvg}, рахується як {minAvg}.
-        Вписане тут значення важливіше за автозбір: автозбір бачить лише ефіри з 12 листопада. У кого онлайну немає
-        зовсім, той поки рахується як {minAvg}, тож таких краще заповнити першими.
-      </p>
+    <div className="flex flex-col gap-8">
+      <div className="flex max-w-[860px] flex-col gap-2 text-sm leading-relaxed text-[var(--vc-muted)]">
+        <p className="m-0">
+          Місця рахуються за кінцевою оцінкою: <span className="text-[var(--vc-fg)]">голоси ÷ ln(середній онлайн + 1)</span>.
+          Онлайн менший за {minAvg} (або невідомий) рахується як {minAvg}. Вписаний вручну онлайн важливіший за автозбір і
+          діє одразу в усіх номінаціях.
+        </p>
+        <p className="m-0">
+          Коли вписувати: можна вже під час голосування, але остаточно — <span className="text-[var(--vc-fg)]">після
+          завершення</span>, для тих, хто реально в топі. Відкрий TwitchTracker ↗ біля стрімера, візьми середній онлайн за
+          рік і впиши в поле.
+        </p>
+      </div>
+
       <div className="flex flex-wrap items-center gap-3">
         <span className="vc-mono text-xs text-[var(--vc-muted)]">
-          {people.length} СТРІМЕРІВ З ГОЛОСАМИ · <span className={missing ? "text-[#ffe28a]" : ""}>{missing} БЕЗ ОНЛАЙНУ</span>
+          {data.totalBallots} ГЛЯДАЧІВ ПРОГОЛОСУВАЛО ·{" "}
+          <span className={missingTotal ? "text-[#ffe28a]" : ""}>{missingTotal} БЕЗ ОНЛАЙНУ В ПОКАЗАНИХ</span>
         </span>
+        <select value={top} onChange={(e) => setTop(Number(e.target.value))} className="vc-mono min-h-[36px] border border-[var(--vc-line)] bg-transparent px-3 pr-9 text-xs text-[var(--vc-fg)]">
+          <option value={5}>ТОП-5 у номінації</option>
+          <option value={10}>ТОП-10 у номінації</option>
+          <option value={0}>УСІ з голосами</option>
+        </select>
         <label className="vc-mono flex cursor-pointer items-center gap-2 text-xs text-[var(--vc-fg)]">
           <input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} />
           ЛИШЕ БЕЗ ОНЛАЙНУ
@@ -339,58 +341,119 @@ function Online({ onDenied }) {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Пошук за ніком"
-          className="vc-mono min-h-[36px] w-full max-w-[260px] border border-[var(--vc-line)] bg-transparent px-3 text-xs text-[var(--vc-fg)] outline-none placeholder:text-[var(--vc-dim)]"
+          className="vc-mono min-h-[36px] w-full max-w-[220px] border border-[var(--vc-line)] bg-transparent px-3 text-xs text-[var(--vc-fg)] outline-none placeholder:text-[var(--vc-dim)]"
         />
+        <button type="button" className={btn} disabled={!!busy} onClick={load}>
+          ОНОВИТИ ↻
+        </button>
       </div>
-      {shown.length === 0 ? (
-        <p className="vc-mono m-0 text-xs text-[var(--vc-dim)]">{people.length ? "НІКОГО НЕ ЗНАЙДЕНО" : "ЩЕ НІХТО НЕ ГОЛОСУВАВ"}</p>
-      ) : (
-        <div className="border-t border-[var(--vc-line)]">
-          {shown.map((p) => {
-            const draft = drafts[p.login] ?? "";
-            return (
-              <Row key={p.login} n={p}>
-                <span className="vc-mono text-xs leading-relaxed text-[var(--vc-muted)]">
-                  {p.votes} ГОЛ. ·{" "}
-                  {p.avgSource == null ? (
-                    <span className="text-[#ffe28a]">ОНЛАЙН НЕВІДОМИЙ</span>
-                  ) : (
-                    <span className="text-[var(--vc-fg)]">
-                      ОНЛАЙН {Number(p.avgViewers).toLocaleString("uk-UA")} ({p.avgSource === "manual" ? "ВРУЧНУ" : "АВТОЗБІР"})
-                    </span>
-                  )}
-                  <br />
-                  {p.cats.join(" · ")}
-                </span>
-                <form
-                  className="flex gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (draft.trim()) save(p.login, draft.trim());
-                  }}
-                >
-                  <input
-                    value={draft}
-                    onChange={(e) => setDrafts((d) => ({ ...d, [p.login]: e.target.value.replace(/[^\d]/g, "") }))}
-                    inputMode="numeric"
-                    placeholder="онлайн"
-                    aria-label={`Середній онлайн ${p.login}`}
-                    className="vc-mono min-h-[36px] w-[90px] border border-[var(--vc-line)] bg-transparent px-2 text-xs text-[var(--vc-fg)] outline-none placeholder:text-[var(--vc-dim)]"
-                  />
-                  <button type="submit" className={btn} disabled={!!busy || !draft.trim()}>
-                    ЗБЕРЕГТИ
-                  </button>
-                  {p.avgSource === "manual" && (
-                    <button type="button" className={btn} disabled={!!busy} onClick={() => save(p.login, null)}>
-                      СКИНУТИ
-                    </button>
-                  )}
-                </form>
-              </Row>
-            );
-          })}
-        </div>
-      )}
+      {error && <p className="vc-mono m-0 text-xs text-[#ff8a7a]">✕ {error}</p>}
+
+      {data.categories.map((c) => {
+        const rows = c.ranking
+          .slice(0, top || undefined)
+          .filter((r) => (!onlyMissing || r.avgSource == null) && (!needle || r.login.includes(needle) || (r.displayName || "").toLowerCase().includes(needle)));
+        if (!rows.length && (onlyMissing || needle)) return null;
+        return (
+          <section key={c.id} className="flex flex-col gap-3">
+            <h2 className="vc-display m-0 flex flex-wrap items-baseline gap-3 text-xl font-bold uppercase">
+              {c.title}
+              <span className="vc-mono text-xs font-normal text-[var(--vc-muted)]">
+                {c.totalVotes} ГОЛОСІВ · {c.nomineesWithVotes} З ГОЛОСАМИ
+              </span>
+            </h2>
+            {rows.length === 0 ? (
+              <p className="vc-mono m-0 text-xs text-[var(--vc-dim)]">ЩЕ НЕМАЄ ГОЛОСІВ</p>
+            ) : (
+              <div className="overflow-x-auto border border-[var(--vc-line)]">
+                <table className="w-full min-w-[760px] border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-[var(--vc-line)] text-[var(--vc-muted)]">
+                      <th className={`${cell} font-normal`}>МІСЦЕ</th>
+                      <th className={`${cell} font-normal`}>СТРІМЕР</th>
+                      <th className={`${cell} text-right font-normal`}>ГОЛОСИ</th>
+                      <th className={`${cell} text-right font-normal`}>ОНЛАЙН</th>
+                      <th className={`${cell} text-right font-normal`}>ОЦІНКА</th>
+                      <th className={`${cell} font-normal`}>ВПИСАТИ ОНЛАЙН ЗА РІК</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => {
+                      const draft = drafts[r.login] ?? "";
+                      return (
+                        <tr key={r.login} className="border-b border-[var(--vc-line)] last:border-b-0">
+                          <td className={`${cell} ${r.place === 1 ? "text-[var(--vc-accent)]" : "text-[var(--vc-muted)]"}`}>#{r.place}</td>
+                          <td className="px-3 py-2">
+                            <span className="flex items-center gap-3">
+                              <Avatar src={r.photoUrl || r.avatarUrl} label={r.login} className="h-8 w-8 shrink-0 text-[10px]" />
+                              <span className="flex min-w-0 flex-col">
+                                <a
+                                  href={`https://twitch.tv/${r.login}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="vc-display truncate text-sm font-bold uppercase text-[var(--vc-fg)] no-underline hover:underline"
+                                >
+                                  {r.title || r.displayName || r.login}
+                                </a>
+                                <a
+                                  href={`https://twitchtracker.com/${r.login}/statistics`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="vc-mono text-[11px] text-[var(--vc-muted)] no-underline hover:text-[var(--vc-accent)]"
+                                >
+                                  TWITCHTRACKER ↗
+                                </a>
+                              </span>
+                            </span>
+                          </td>
+                          <td className={`${cell} text-right text-[var(--vc-fg)]`}>{fmt(r.votes)}</td>
+                          <td className={`${cell} text-right`}>
+                            {r.avgSource == null ? (
+                              <span className="text-[#ffe28a]">НЕВІДОМО</span>
+                            ) : (
+                              <span className="text-[var(--vc-fg)]">
+                                {fmt(r.avgViewers)}{" "}
+                                <span className="text-[var(--vc-dim)]">{r.avgSource === "manual" ? "ВРУЧНУ" : "АВТО"}</span>
+                              </span>
+                            )}
+                          </td>
+                          <td className={`${cell} text-right font-bold text-[var(--vc-fg)]`}>{score(r.score)}</td>
+                          <td className="px-3 py-2">
+                            <form
+                              className="flex gap-2"
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                if (draft.trim()) save(r.login, draft.trim());
+                              }}
+                            >
+                              <input
+                                value={draft}
+                                onChange={(e) => setDrafts((d) => ({ ...d, [r.login]: e.target.value.replace(/[^\d]/g, "") }))}
+                                inputMode="numeric"
+                                placeholder={r.avgSource === "manual" ? String(r.avgViewers) : "онлайн"}
+                                aria-label={`Середній онлайн ${r.login}`}
+                                className="vc-mono min-h-[32px] w-[84px] border border-[var(--vc-line)] bg-transparent px-2 text-xs text-[var(--vc-fg)] outline-none placeholder:text-[var(--vc-dim)]"
+                              />
+                              <button type="submit" className={btn} disabled={!!busy || !draft.trim()}>
+                                ЗБЕРЕГТИ
+                              </button>
+                              {r.avgSource === "manual" && (
+                                <button type="button" className={btn} disabled={!!busy} onClick={() => save(r.login, null)}>
+                                  СКИНУТИ
+                                </button>
+                              )}
+                            </form>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }
