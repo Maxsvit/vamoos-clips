@@ -1057,6 +1057,12 @@ export function registerViewersChoiceRoutes(app, opts) {
       const board = await getBoard(event);
       const cat = board.categories.find((c) => c.id === String(req.body?.categoryId || ""));
       if (!cat) return res.status(400).json({ success: false, error: "Невідома категорія" });
+      if (cat.photoCards) {
+        return res.status(403).json({
+          success: false,
+          error: "Косплей додає адмін: надішли фото й нік Носочку в Telegram (@NosochokShkarpetkovych)",
+        });
+      }
 
       const nominee = () => ({ login, ...board.profiles[login] });
       if (cat.hidden.has(login)) {

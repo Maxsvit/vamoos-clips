@@ -397,7 +397,28 @@ function Ballot({ data, onReload, preview = false }) {
                 })}
               </div>
             )}
-            {event.writeIns.enabled && (
+            {current.photoCards ? (
+              <section
+                className="flex flex-col gap-4 border border-t-0 border-[var(--vc-line)] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
+                aria-label="Додати косплей"
+              >
+                <div className="flex flex-col gap-1.5">
+                  <h2 className="vc-display m-0 text-lg font-bold uppercase">Хочеш додати косплей?</h2>
+                  <p className="m-0 max-w-[720px] text-sm text-[var(--vc-muted)]">
+                    Надішли фото косплею, нік стрімера на Twitch і назву образу нашому адміну Носочку в Telegram, і ми
+                    додамо картку з фото.
+                  </p>
+                </div>
+                <a
+                  href="https://t.me/NosochokShkarpetkovych"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="vc-display inline-flex min-h-[52px] shrink-0 items-center justify-center gap-2 bg-[var(--vc-accent)] px-6 text-sm font-bold uppercase text-[var(--vc-bg)] no-underline"
+                >
+                  Написати Носочку ↗
+                </a>
+              </section>
+            ) : event.writeIns.enabled && (
               <AddStreamer
                 key={`${current.id}|${query}`}
                 category={current}
