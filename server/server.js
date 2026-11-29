@@ -1393,10 +1393,7 @@ function viewersChoiceHtml(urlPath) {
   ]) {
     html = setMeta(html, attr, key, value);
   }
-  return html.replace(
-    /(<meta\s+property="og:image"[^>]*>)/,
-    '$1\n    <meta property="og:image:width" content="1200" />\n    <meta property="og:image:height" content="630" />'
-  );
+  return html;
 }
 
 app.get(/^\/viewers-choice(\/.*)?$/, (req, res, next) => {
