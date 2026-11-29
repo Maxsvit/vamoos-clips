@@ -4,6 +4,7 @@ import cors from "cors";
 import crypto from "crypto";
 import fetch from "node-fetch";
 import fs from "fs/promises";
+import { readFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import rateLimit from "express-rate-limit";
@@ -1358,6 +1359,53 @@ app.use("/api", (req, res) => {
     error:
       "Невідомий API-запит. Онови код бекенда й перезапусти сервер (npm run server) або задеплой останню збірку.",
   });
+});
+
+/* Прев'ю посилань (Telegram, Discord, X) не виконують JS, тому для Viewers Choice
+   підміняємо мета-теги прямо в index.html на сервері. */
+const VC_META = {
+  title: "Народний Viewers Choice 2026 — Vamoos Narizky",
+  description: "Голосуй за найкращих стрімерів українського Twitch. 10 номінацій, голосують глядачі, а не журі.",
+  image: `${NEW_SITE_ORIGIN}/og/viewers-choice.png`,
+};
+let indexHtmlCache = null;
+const escAttr = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+function setMeta(html, attr, key, value) {
+  const re = new RegExp(`(<meta\\s+${attr}="${key}"\\s+content=")[^"]*(")`);
+  return re.test(html) ? html.replace(re, `$1${escAttr(value)}$2`) : html;
+}
+function viewersChoiceHtml(urlPath) {
+  if (!indexHtmlCache) {
+    indexHtmlCache = readFileSync(path.join(__dirname, "../dist/index.html"), "utf8").replace(/\n\s+(content=)/g, " $1");
+  }
+  let html = indexHtmlCache.replace(/<title>[^<]*<\/title>/, `<title>${escAttr(VC_META.title)}</title>`);
+  const url = `${NEW_SITE_ORIGIN}${urlPath}`;
+  for (const [attr, key, value] of [
+    ["name", "description", VC_META.description],
+    ["property", "og:url", url],
+    ["property", "og:title", VC_META.title],
+    ["property", "og:description", VC_META.description],
+    ["property", "og:image", VC_META.image],
+    ["property", "og:image:alt", "Народний Viewers Choice 2026"],
+    ["name", "twitter:title", VC_META.title],
+    ["name", "twitter:description", VC_META.description],
+    ["name", "twitter:image", VC_META.image],
+  ]) {
+    html = setMeta(html, attr, key, value);
+  }
+  return html.replace(
+    /(<meta\s+property="og:image"[^>]*>)/,
+    '$1\n    <meta property="og:image:width" content="1200" />\n    <meta property="og:image:height" content="630" />'
+  );
+}
+
+app.get(/^\/viewers-choice(\/.*)?$/, (req, res, next) => {
+  try {
+    res.set("Content-Type", "text/html; charset=utf-8");
+    res.send(viewersChoiceHtml(req.path));
+  } catch {
+    next();
+  }
 });
 
 app.get(/^\/(?!api\/)(?!auth\/).*/, (req, res) => {
