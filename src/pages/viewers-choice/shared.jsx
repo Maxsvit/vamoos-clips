@@ -14,16 +14,33 @@ const PLATFORM_ICONS = {
 };
 
 const PARTNERS = [
-  { name: "Шумний Твіч", href: "https://t.me/twitchshumua", where: "TELEGRAM", icon: "telegram", logo: "/partners/shumnyi.jpg" },
+  {
+    name: "Шумний Твіч",
+    href: "https://t.me/twitchshumua",
+    where: "TELEGRAM",
+    icon: "telegram",
+    logo: "/partners/shumnyi.jpg",
+    text: "Telegram-канал про найгучніші новини та події українського Twitch.",
+  },
   {
     name: "Vamoos Нарізки Твіча",
     href: "https://www.youtube.com/@vamoosnarizky",
     where: "YOUTUBE",
     icon: "youtube",
     logo: "/partners/vamoos.jpg",
+    text: "Найкращі моменти українського Twitch у щотижневих добірках на YouTube.",
   },
-  { name: "Vyklav", href: "https://vyklav.com/", where: "VYKLAV.COM", icon: "web", logo: "/partners/vyklav.png" },
+  {
+    name: "Vyklav",
+    href: "https://vyklav.com/",
+    where: "VYKLAV.COM",
+    icon: "web",
+    logo: "/partners/vyklav.png",
+    text: "Наш сервіс для стрімерів.",
+  },
 ];
+
+const PARTNERS_TEXT = "Разом із ними ми проводимо народне голосування й підтримуємо український Twitch.";
 
 /** Партнери голосування: по центру, з посиланнями. */
 export function VcPartners({ top = false }) {
@@ -33,9 +50,10 @@ export function VcPartners({ top = false }) {
         <h2 id="vc-partners" className="vc-display m-0 text-[clamp(28px,3.6vw,48px)] font-black uppercase leading-none tracking-[-0.03em]">
           Наші <span className="text-[var(--vc-accent)]">партнери</span>
         </h2>
-        <ul className="m-0 flex list-none flex-col items-center justify-center gap-6 p-0 sm:flex-row sm:gap-0">
+        <p className="-mt-3 m-0 max-w-[560px] text-[15px] leading-relaxed text-[var(--vc-muted)]">{PARTNERS_TEXT}</p>
+        <ul className="m-0 flex list-none flex-col items-center justify-center gap-6 p-0 sm:flex-row sm:items-stretch sm:gap-0">
           {PARTNERS.map((p, i) => (
-            <li key={p.href} className={`sm:px-10 ${i ? "sm:border-l sm:border-[var(--vc-line)]" : ""}`}>
+            <li key={p.href} className={`max-w-[340px] sm:px-10 ${i ? "sm:border-l sm:border-[var(--vc-line)]" : ""}`}>
               <a
                 href={p.href}
                 target="_blank"
@@ -53,6 +71,7 @@ export function VcPartners({ top = false }) {
                 <span className="vc-display text-[clamp(20px,2.4vw,30px)] font-black uppercase leading-tight tracking-[-0.02em] group-hover:text-[var(--vc-accent)]">
                   {p.name}
                 </span>
+                <span className="text-sm leading-relaxed text-[var(--vc-muted)]">{p.text}</span>
                 <span className="vc-mono flex items-center gap-1.5 text-[11px] text-[var(--vc-muted)] group-hover:text-[var(--vc-fg)]">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     {PLATFORM_ICONS[p.icon]}
