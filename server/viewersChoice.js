@@ -1166,10 +1166,10 @@ export function registerViewersChoiceRoutes(app, opts) {
 
   /**
    * Знімок усіх голосів у пам'яті сервера. Повна вибірка з бази — не частіше ніж раз на
-   * VC_BALLOTS_CACHE_MIN хвилин (типово 10), один запит на весь сервер. Так статистика й результати
+   * VC_BALLOTS_CACHE_MIN хвилин (типово 30), один запит на весь сервер. Так статистика й результати
    * майже не витрачають трафік Supabase. Самі голоси пишуться в базу одразу, як і раніше.
    */
-  const BALLOTS_TTL = Math.max(1, parseInt(process.env.VC_BALLOTS_CACHE_MIN || "10", 10) || 10) * 60 * 1000;
+  const BALLOTS_TTL = Math.max(1, parseInt(process.env.VC_BALLOTS_CACHE_MIN || "30", 10) || 30) * 60 * 1000;
   let ballotsSnap = { eventId: "", ts: 0, rows: null, autoAvg: null };
   let ballotsLoading = null;
   async function ballotsSnapshot(event, { fresh = false } = {}) {
