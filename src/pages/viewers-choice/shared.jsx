@@ -36,7 +36,7 @@ const PARTNERS = [
     where: "VYKLAV.COM",
     icon: "web",
     logo: "/partners/vyklav.png",
-    text: "Наш сервіс для стрімерів.",
+    text: "Відео-агенція для стрімерів: ловимо вірусні моменти зі стрімів і робимо з них Shorts для TikTok, YouTube і Reels.",
   },
 ];
 
@@ -51,9 +51,9 @@ export function VcPartners({ top = false }) {
           Наші <span className="text-[var(--vc-accent)]">партнери</span>
         </h2>
         <p className="-mt-3 m-0 max-w-[560px] text-[15px] leading-relaxed text-[var(--vc-muted)]">{PARTNERS_TEXT}</p>
-        <ul className="m-0 flex list-none flex-col items-center justify-center gap-6 p-0 sm:flex-row sm:items-stretch sm:gap-0">
+        <ul className="m-0 grid w-full max-w-[1180px] list-none grid-cols-1 gap-10 p-0 sm:grid-cols-3 sm:gap-0">
           {PARTNERS.map((p, i) => (
-            <li key={p.href} className={`max-w-[340px] sm:px-10 ${i ? "sm:border-l sm:border-[var(--vc-line)]" : ""}`}>
+            <li key={p.href} className={`flex justify-center sm:px-6 lg:px-10 ${i ? "sm:border-l sm:border-[var(--vc-line)]" : ""}`}>
               <a
                 href={p.href}
                 target="_blank"
@@ -68,10 +68,10 @@ export function VcPartners({ top = false }) {
                   loading="lazy"
                   className="h-20 w-20 rounded-2xl border border-[var(--vc-line)] object-cover transition-colors group-hover:border-[var(--vc-accent)]"
                 />
-                <span className="vc-display text-[clamp(20px,2.4vw,30px)] font-black uppercase leading-tight tracking-[-0.02em] group-hover:text-[var(--vc-accent)]">
+                <span className="vc-display text-[clamp(18px,2vw,26px)] font-black uppercase leading-tight tracking-[-0.02em] group-hover:text-[var(--vc-accent)]">
                   {p.name}
                 </span>
-                <span className="text-sm leading-relaxed text-[var(--vc-muted)]">{p.text}</span>
+                <span className="max-w-[340px] text-sm leading-relaxed text-[var(--vc-muted)]">{p.text}</span>
                 <span className="vc-mono flex items-center gap-1.5 text-[11px] text-[var(--vc-muted)] group-hover:text-[var(--vc-fg)]">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     {PLATFORM_ICONS[p.icon]}
