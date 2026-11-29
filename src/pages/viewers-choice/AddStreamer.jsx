@@ -35,7 +35,9 @@ export default function AddStreamer({ category, user, onLogin, onAdded, threshol
             ? `${name} тепер у списку для всіх. Ваш голос за нього вже у вашому виборі.`
             : j.status === "needs_more"
               ? `${name} доданий і обраний у вашому виборі. Іншим глядачам він з'явиться, коли його додадуть ще ${Math.max(0, threshold - j.count)}.`
-              : j.reason === "small"
+              : j.reason === "check"
+                ? `${name} доданий і обраний у вашому виборі. Іншим глядачам він з'явиться після перевірки модератором.`
+                : j.reason === "small"
                 ? `${name} доданий і обраний у вашому виборі. Канал поки невеликий, тож іншим він з'явиться після перевірки модератором.`
                 : `${name} доданий і обраний, але канал не україномовний, тож іншим він з'явиться після перевірки модератором.`;
       window.gtag?.("event", "vc_add_streamer", { category: category.id, status: j.status });
@@ -55,7 +57,9 @@ export default function AddStreamer({ category, user, onLogin, onAdded, threshol
         </h2>
         <p className="m-0 text-sm text-[var(--vc-muted)]">
           Впиши нік або посилання на канал Twitch, і ти одразу зможеш за нього проголосувати.
-          {threshold > 1
+          {category.writeInReview
+            ? " Нових стрімерів у цій номінації ми перевіряємо, тож іншим глядачам вони з'являться після схвалення модератором."
+            : threshold > 1
             ? ` Для всіх він з'явиться, коли його додадуть ${threshold} різних глядачі.`
             : minAvgViewers > 0
               ? ` Україномовний канал від ${minAvgViewers} глядачів у середньому одразу з'явиться для всіх, менші ми перевіримо й додамо.`

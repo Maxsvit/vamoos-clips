@@ -203,7 +203,7 @@ function WriteIns({ onDenied }) {
               {c.writeIns.map((n) => (
                 <Row key={n.login} n={n}>
                   <span className={`vc-mono text-xs ${n.visible ? "text-[var(--vc-accent)]" : "text-[#ffe28a]"}`}>
-                    {n.visible ? "● ВИДНО ВСІМ" : n.needsReview ? "○ МАЛИЙ КАНАЛ, ПЕРЕВІРТЕ" : "○ ЧЕКАЄ"} · {n.count}/
+                    {n.visible ? "● ВИДНО ВСІМ" : c.writeInReview ? "○ ЧЕКАЄ ПЕРЕВІРКИ" : n.needsReview ? "○ МАЛИЙ КАНАЛ, ПЕРЕВІРТЕ" : "○ ЧЕКАЄ"} · {n.count}/
                     {data.threshold} · {n.language || "?"}
                     {n.status === "approved" ? " · СХВАЛЕНО" : ""}
                   </span>

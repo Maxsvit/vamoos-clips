@@ -117,6 +117,10 @@ export function registerViewersChoiceRoutes(app, opts) {
         suggestGames: Array.isArray(c.suggestGames) ? c.suggestGames.map(String) : [],
         /* Картки з фото (косплей): фото й підпис адмін завантажує в адмінці. */
         photoCards: c.photoCards === true,
+        /* Нових від глядачів показуємо лише після схвалення адміном (напр. стрімер/стрімеркиня). */
+        writeInReview: c.writeInReview === true,
+        /* Хто є в цій номінації, того не можна додати сюди (стрімер року ↔ стрімеркиня року). */
+        oppositeOf: c.oppositeOf ? String(c.oppositeOf) : null,
         nominees: [...new Set((c.nominees || []).map(normalizeLogin).filter(Boolean))],
       })),
     };
@@ -778,8 +782,10 @@ export function registerViewersChoiceRoutes(app, opts) {
       return [];
     });
     const { threshold, languages } = event.writeIns;
+    const baseOf = new Map(event.categories.map((c) => [c.id, new Set(c.nominees)]));
 
     const categories = event.categories.map((c) => {
+      const opposite = c.oppositeOf ? baseOf.get(c.oppositeOf) || new Set() : new Set();
       /* Фото-картки, які адмін додав у цю категорію: login -> { title, caption, photoUrl } */
       const photos = new Map(
         photoList
@@ -813,17 +819,20 @@ export function registerViewersChoiceRoutes(app, opts) {
         if (base.has(login)) continue;
         const st = statusOf(login);
         if (st === "hidden") continue;
+        /* Канал зі списку протилежної номінації сюди не потрапляє, хіба що адмін схвалив явно. */
+        if (opposite.has(login) && st !== "approved") continue;
         const langOk = !w.language || languages.includes(w.language);
         const entry = {
           login,
           source: "viewers",
           count: w.by.size,
           language: w.language,
-          needsReview: !!w.needsReview,
+          needsReview: !!w.needsReview || c.writeInReview,
           by: w.by,
         };
-        if (st === "approved" || (langOk && !w.needsReview && w.by.size >= threshold)) visible.push(entry);
-        else pending.push(entry);
+        if (st === "approved" || (!c.writeInReview && langOk && !w.needsReview && w.by.size >= threshold)) {
+          visible.push(entry);
+        } else pending.push(entry);
       }
       const hidden = new Set(
         Object.keys(overrides)
@@ -835,6 +844,8 @@ export function registerViewersChoiceRoutes(app, opts) {
         title: c.title,
         description: c.description,
         photoCards: c.photoCards,
+        writeInReview: c.writeInReview,
+        oppositeOf: c.oppositeOf,
         photos,
         visible,
         pending,
@@ -972,6 +983,7 @@ export function registerViewersChoiceRoutes(app, opts) {
           title: c.title,
           description: c.description,
           photoCards: c.photoCards,
+          writeInReview: c.writeInReview,
           nominees: [
             ...c.visible.map((n) => card(n, {}, c)),
             ...(uid
@@ -1068,6 +1080,13 @@ export function registerViewersChoiceRoutes(app, opts) {
       if (cat.hidden.has(login)) {
         return res.status(403).json({ success: false, error: "Цього стрімера прибрано з категорії модератором" });
       }
+      const opp = cat.oppositeOf ? event.categories.find((c) => c.id === cat.oppositeOf) : null;
+      if (opp && opp.nominees.includes(login) && cat.statusOf(login) !== "approved") {
+        return res.status(400).json({
+          success: false,
+          error: `Цей канал є в номінації «${opp.title}», тому сюди його додати не можна`,
+        });
+      }
       if (cat.visible.some((n) => n.login === login)) {
         return res.json({ success: true, status: "exists", nominee: nominee() });
       }
@@ -1093,7 +1112,7 @@ export function registerViewersChoiceRoutes(app, opts) {
         categoryId: cat.id,
         login,
         language,
-        needsReview: small,
+        needsReview: small || cat.writeInReview,
         by: uid,
         byLogin: String(tu.login || "").slice(0, 128),
       });
@@ -1106,8 +1125,8 @@ export function registerViewersChoiceRoutes(app, opts) {
       const langOk = !language || event.writeIns.languages.includes(language);
       res.json({
         success: true,
-        status: isVisible ? "visible" : !langOk || small ? "review" : "needs_more",
-        reason: !langOk ? "language" : small ? "small" : null,
+        status: isVisible ? "visible" : !langOk || small || cat.writeInReview ? "review" : "needs_more",
+        reason: !langOk ? "language" : cat.writeInReview ? "check" : small ? "small" : null,
         avgViewers: avg,
         count,
         threshold: event.writeIns.threshold,
@@ -1276,6 +1295,7 @@ export function registerViewersChoiceRoutes(app, opts) {
         categories: board.categories.map((c) => ({
           id: c.id,
           title: c.title,
+          writeInReview: c.writeInReview,
           listCount: c.visible.filter((n) => n.source === "list").length,
           writeIns: [
             ...c.pending.map((n) => row(c, n, false)),

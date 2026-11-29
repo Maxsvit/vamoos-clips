@@ -23,6 +23,8 @@
       "title": "Стрімер року",
       "description": "Загальний внесок і вплив за рік: стрімер, який зробив 2026-й.",
       "suggestGames": [],
+      "writeInReview": true,
+      "oppositeOf": "streamer_girl_of_the_year",
       "nominees": [
         "deko6",
         "itsfl1per",
@@ -244,6 +246,8 @@
       "title": "Стрімеркиня року",
       "description": "Стрімеркиня, яка зробила цей рік легендарним.",
       "suggestGames": [],
+      "writeInReview": true,
+      "oppositeOf": "streamer_of_the_year",
       "nominees": [
         "missmartik",
         "veron_khalepa",
