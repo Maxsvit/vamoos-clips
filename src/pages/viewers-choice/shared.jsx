@@ -62,7 +62,7 @@ export function VcState({ title, text, children }) {
 export function SoonPreviewBanner() {
   return (
     <div className="vc-mono border-b border-[var(--vc-line)] bg-[#1d1a0a] px-4 py-3 text-center text-[13px] text-[#ffe28a]">
-      ПРЕВ’Ю ДЛЯ АДМІНІВ: ГЛЯДАЧІ ЗАРАЗ БАЧАТЬ «СКОРО». ЩОБ ВІДКРИТИ ГОЛОСУВАННЯ, ПОСТАВТЕ VC_PHASE=voting
+      ТЕСТ ДЛЯ АДМІНІВ: ГЛЯДАЧІ ЗАРАЗ БАЧАТЬ «СКОРО». ВАШІ ГОЛОСИ СПРАВЖНІ — ПЕРЕД СТАРТОМ ЇХ ТРЕБА ОЧИСТИТИ
     </div>
   );
 }

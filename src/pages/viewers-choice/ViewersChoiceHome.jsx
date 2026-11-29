@@ -72,7 +72,7 @@ export default function ViewersChoiceHome() {
                         <div className="vc-mono text-[11px] text-[var(--vc-muted)]">{l}</div>
                       </div>
                     ))}
-                  {event.phase === "voting" ? (
+                  {event.phase === "voting" || event.phase === "soon" ? (
                     <Link
                       to="/viewers-choice/vote"
                       className="vc-display flex min-h-[72px] items-center bg-[var(--vc-accent)] px-7 text-[15px] font-bold uppercase text-[var(--vc-bg)] no-underline"
@@ -89,7 +89,7 @@ export default function ViewersChoiceHome() {
                   )}
                 </div>
               </div>
-              {pickedCount > 0 && event.phase === "voting" && (
+              {pickedCount > 0 && (event.phase === "voting" || event.phase === "soon") && (
                 <p className="vc-mono m-0 text-[13px] text-[var(--vc-accent)]">
                   ● ВАШ ГОЛОС ЗАРАХОВАНО: {pickedCount}/{data.categories.length} КАТЕГОРІЙ
                 </p>

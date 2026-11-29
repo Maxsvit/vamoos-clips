@@ -884,6 +884,12 @@ export function registerViewersChoiceRoutes(app, opts) {
   const isAdmin = (session) =>
     !!session?.twitchUser && adminLogins.has(String(session.twitchUser.login || "").toLowerCase());
 
+  /** Голосувати й додавати можна під час голосування, а в режимі «Скоро» — лише адмінам (тест). */
+  const canVote = (event, session) => {
+    const phase = effectivePhase(event);
+    return phase === "voting" || (phase === "soon" && isAdmin(session));
+  };
+
   const userKey = (req) =>
     req.session?.twitchUser?.id ? `tw:${req.session.twitchUser.id}` : ipKeyGenerator(req.ip || "");
 
@@ -986,7 +992,7 @@ export function registerViewersChoiceRoutes(app, opts) {
       const tu = req.session?.twitchUser;
       if (!tu) return res.status(401).json({ success: false, error: "Увійди через Twitch, щоб голосувати" });
       const event = await loadEvent();
-      if (effectivePhase(event) !== "voting") {
+      if (!canVote(event, req.session)) {
         return res.status(403).json({ success: false, error: "Голосування зараз закрите" });
       }
       if (await accountTooYoung(req.session)) {
@@ -1032,7 +1038,7 @@ export function registerViewersChoiceRoutes(app, opts) {
       const tu = req.session?.twitchUser;
       if (!tu) return res.status(401).json({ success: false, error: "Увійди через Twitch, щоб додати стрімера" });
       const event = await loadEvent();
-      if (effectivePhase(event) !== "voting" || !event.writeIns.enabled) {
+      if (!canVote(event, req.session) || !event.writeIns.enabled) {
         return res.status(403).json({ success: false, error: "Зараз додавати стрімерів не можна" });
       }
       if (await accountTooYoung(req.session)) {
