@@ -20,7 +20,7 @@ const PARTNERS = [
     where: "TELEGRAM",
     icon: "telegram",
     logo: "/partners/shumnyi.jpg",
-    text: "Telegram-канал про найгучніші новини та події українського Twitch.",
+    text: "Telegram-канал про найгучніші новини та події українського й світового Twitch.",
   },
   {
     name: "Vamoos Нарізки Твіча",
@@ -28,7 +28,7 @@ const PARTNERS = [
     where: "YOUTUBE",
     icon: "youtube",
     logo: "/partners/vamoos.jpg",
-    text: "Найкращі моменти українського Twitch у щотижневих добірках на YouTube.",
+    text: "Якісні нарізки найкращих моментів з усього українського Twitch на YouTube.",
   },
   {
     name: "Vyklav",
