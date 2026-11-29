@@ -9,6 +9,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import rateLimit from "express-rate-limit";
 import session from "express-session";
+import cookieSession from "cookie-session";
 import compression from "compression";
 import { createClient } from "@supabase/supabase-js";
 import { registerViewersChoiceRoutes } from "./viewersChoice.js";
@@ -61,21 +62,42 @@ app.use(express.json());
 
 const SESSION_SECRET =
   process.env.SESSION_SECRET || "dev-session-secret-change-in-production";
+const IS_PROD = process.env.NODE_ENV === "production" || !!process.env.RENDER;
+const SESSION_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
-app.use(
-  session({
-    secret: SESSION_SECRET,
-    resave: false,
-    saveUninitialized: false,
-    name: "vamoos.sid",
-    cookie: {
+/* Сесія входу живе в підписаній куці в браузері: не злітає після деплою й не займає пам'ять сервера.
+   Підпис надійний лише з власним довгим секретом, тож без SESSION_SECRET (32+ символи)
+   лишаємо старий варіант — сесії в пам'яті сервера. */
+if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 32) {
+  app.use(
+    cookieSession({
+      name: "vamoos.sess",
+      keys: [process.env.SESSION_SECRET],
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: IS_PROD,
       sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    },
-  })
-);
+      maxAge: SESSION_MAX_AGE,
+    })
+  );
+} else {
+  if (IS_PROD) {
+    console.warn("[session] SESSION_SECRET не задано або коротший за 32 символи — сесії в пам'яті сервера, вхід злітає після кожного деплою");
+  }
+  app.use(
+    session({
+      secret: SESSION_SECRET,
+      resave: false,
+      saveUninitialized: false,
+      name: "vamoos.sid",
+      cookie: {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        maxAge: SESSION_MAX_AGE,
+      },
+    })
+  );
+}
 
 const FORM_ACTION =
   "https://docs.google.com/forms/d/e/1FAIpQLSc9b146kmNEsIPc1ZUp7k8WBgWmISwrc46UlXLkP600OwxyeA/formResponse";
@@ -834,7 +856,6 @@ app.get("/auth/twitch/callback", async (req, res) => {
       profileImageUrl: row.profile_image_url,
       createdAt: row.created_at,
     };
-    req.session.twitchAccessToken = accessToken;
 
     const back =
       typeof req.session.returnTo === "string"
@@ -860,10 +881,14 @@ app.get("/auth/twitch/callback", async (req, res) => {
 });
 
 app.post("/auth/logout", (req, res) => {
-  req.session.destroy((err) => {
-    if (err) console.error(err);
-    res.json({ success: true });
-  });
+  if (typeof req.session?.destroy === "function") {
+    return req.session.destroy((err) => {
+      if (err) console.error(err);
+      res.json({ success: true });
+    });
+  }
+  req.session = null;
+  res.json({ success: true });
 });
 
 /* --- «Кліп місяця»: голосування (макс. 10 останніх з таблиці; CLIP_MONTH_VOTE_POOL у .env, 5–10) --- */

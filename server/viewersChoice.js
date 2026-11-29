@@ -22,6 +22,7 @@ import path from "path";
 import fetch from "node-fetch";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import express from "express";
+import { gzipSync } from "zlib";
 
 const PHASES = new Set(["soon", "voting", "closed", "results"]);
 const PROFILE_TTL = 12 * 60 * 60 * 1000;
@@ -925,6 +926,22 @@ export function registerViewersChoiceRoutes(app, opts) {
     }
   });
 
+  /**
+   * Готова відповідь для незалогінених (у ній немає жодних особистих даних): серіалізуємо й стискаємо
+   * один раз на кожну версію дошки. Дошка перебудовується раз на 30 с або одразу після дій адміна.
+   */
+  let anonEventCache = { board: null, phase: "", json: "", gz: null };
+  function sendAnonEvent(req, res) {
+    res.set("Cache-Control", "private, no-store");
+    res.set("Vary", "Accept-Encoding");
+    res.type("application/json; charset=utf-8");
+    if (req.acceptsEncodings("gzip")) {
+      res.set("Content-Encoding", "gzip");
+      return res.send(anonEventCache.gz);
+    }
+    return res.send(anonEventCache.json);
+  }
+
   app.get("/api/vc/event", async (req, res) => {
     try {
       const event = await loadEvent();
@@ -944,6 +961,9 @@ export function registerViewersChoiceRoutes(app, opts) {
       const board = await getBoard(event);
       const tu = req.session?.twitchUser;
       const uid = tu ? String(tu.id) : "";
+      if (!tu && anonEventCache.board === board && anonEventCache.phase === phase) {
+        return sendAnonEvent(req, res);
+      }
 
       let ballot = null;
       if (uid) {
@@ -962,8 +982,7 @@ export function registerViewersChoiceRoutes(app, opts) {
         ...extra,
       });
 
-      res.set("Cache-Control", "private, no-store");
-      res.json({
+      const payload = {
         success: true,
         event: {
           id: event.eventId,
@@ -992,7 +1011,14 @@ export function registerViewersChoiceRoutes(app, opts) {
           ],
         })),
         me: { loggedIn: !!tu, isAdmin: isAdmin(req.session), ballot },
-      });
+      };
+      if (!tu) {
+        const json = JSON.stringify(payload);
+        anonEventCache = { board, phase, json, gz: gzipSync(json) };
+        return sendAnonEvent(req, res);
+      }
+      res.set("Cache-Control", "private, no-store");
+      res.json(payload);
     } catch (e) {
       console.error("[vc] event:", shortErr(e));
       res.status(500).json({ success: false, error: "Не вдалося завантажити голосування" });
