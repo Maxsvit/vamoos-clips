@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Avatar, Marquee, VcHeader, VcState, SoonPreviewBanner, VcSoon } from "./shared";
+import { Avatar, Marquee, VcHeader, VcState, SoonPreviewBanner, VcSoon, VcPartners } from "./shared";
 import { formatDeadline, pad2, useCountdown, useVcEvent } from "./vcData";
 
 /** Лише два етапи: голосування, а одразу після нього — оголошення переможців. */
@@ -97,6 +97,8 @@ export default function ViewersChoiceHome() {
             </div>
           </section>
 
+          <VcPartners top />
+
           <section className="border-b border-[var(--vc-line)]">
             <ol className="mx-auto grid max-w-[1320px] list-none grid-cols-1 px-4 sm:grid-cols-2 sm:px-6">
               {STAGES.map((s, i) => {
@@ -183,7 +185,7 @@ export default function ViewersChoiceHome() {
             </div>
           </section>
 
-          <footer className="vc-mono mx-auto flex max-w-[1320px] flex-wrap justify-between gap-4 px-4 pb-16 pt-12 text-[13px] text-[var(--vc-muted)] sm:px-6">
+          <footer className="vc-mono mx-auto flex max-w-[1320px] flex-wrap justify-between gap-4 border-t border-[var(--vc-line)] px-4 pb-16 pt-12 text-[13px] text-[var(--vc-muted)] sm:px-6">
             <span>ПРАВИЛА: 1 АКАУНТ TWITCH = 1 ГОЛОС У КАТЕГОРІЇ</span>
             <span>АКАУНТ ТВІЧ, СТАРШИЙ ЗА {event.minAccountAgeDays} ДНІВ</span>
           </footer>

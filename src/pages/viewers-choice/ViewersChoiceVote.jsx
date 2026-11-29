@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiUrl } from "../../lib/apiOrigin";
 import { useAuth } from "../../context/AuthContext";
-import { Avatar, Marquee, TwitchLoginButton, VcHeader, VcState, SoonPreviewBanner, VcSoon } from "./shared";
+import { Avatar, Marquee, TwitchLoginButton, VcHeader, VcState, SoonPreviewBanner, VcSoon, VcPartners } from "./shared";
 import { formatDeadline, pad2, useCountdown, useVcEvent } from "./vcData";
 import AddStreamer from "./AddStreamer";
 
@@ -464,7 +464,11 @@ function Ballot({ data, onReload, preview = false }) {
         )}
       </main>
 
-      <div className="sticky bottom-0 mt-12 border-t border-[var(--vc-line)] bg-[var(--vc-bg)]">
+      <div className="mt-12">
+        <VcPartners />
+      </div>
+
+      <div className="sticky bottom-0 border-t border-[var(--vc-line)] bg-[var(--vc-bg)]">
         <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
           <div className="flex flex-wrap items-center gap-5">
             <span className="vc-display text-[28px] font-black tracking-[-0.03em]">

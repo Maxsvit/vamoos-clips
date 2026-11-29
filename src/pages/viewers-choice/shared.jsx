@@ -1,6 +1,73 @@
 import { useState } from "react";
 import SiteHeader, { TwitchLoginButton } from "../../components/SiteHeader";
 
+const PLATFORM_ICONS = {
+  telegram: (
+    <path d="M21.5 4.2 2.9 11.4c-1.3.5-1.2 1.2-.2 1.5l4.8 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.9-.5l2.3-2.2 4.8 3.5c.9.5 1.5.2 1.7-.8l3.1-14.7c.3-1.3-.5-1.9-1.5-1.4ZM9.8 14.6l-.4 3.9-1.5-4.6L18 8l-8.2 6.6Z" />
+  ),
+  youtube: (
+    <path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8ZM9.7 15V9l5.8 3-5.8 3Z" />
+  ),
+  web: (
+    <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm6.9 6h-3a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8ZM12 4a14 14 0 0 1 1.9 4h-3.8A14 14 0 0 1 12 4ZM4.3 14a8.3 8.3 0 0 1 0-4h3.4a16.5 16.5 0 0 0 0 4H4.3Zm.8 2h3a15.7 15.7 0 0 0 1.4 3.6A8 8 0 0 1 5.1 16Zm3-8h-3a8 8 0 0 1 4.4-3.6A15.7 15.7 0 0 0 8.1 8ZM12 20a14 14 0 0 1-1.9-4h3.8A14 14 0 0 1 12 20Zm2.3-6H9.7a14.7 14.7 0 0 1 0-4h4.6a14.7 14.7 0 0 1 0 4Zm.2 5.6a15.7 15.7 0 0 0 1.4-3.6h3a8 8 0 0 1-4.4 3.6Zm1.8-5.6a16.5 16.5 0 0 0 0-4h3.4a8.3 8.3 0 0 1 0 4h-3.4Z" />
+  ),
+};
+
+const PARTNERS = [
+  { name: "Шумний Твіч", href: "https://t.me/twitchshumua", where: "TELEGRAM", icon: "telegram", logo: "/partners/shumnyi.jpg" },
+  {
+    name: "Vamoos Нарізки Твіча",
+    href: "https://www.youtube.com/@vamoosnarizky",
+    where: "YOUTUBE",
+    icon: "youtube",
+    logo: "/partners/vamoos.jpg",
+  },
+  { name: "Vyklav", href: "https://vyklav.com/", where: "VYKLAV.COM", icon: "web", logo: "/partners/vyklav.png" },
+];
+
+/** Партнери голосування: по центру, з посиланнями. */
+export function VcPartners({ top = false }) {
+  return (
+    <section className={`${top ? "border-b" : "border-t"} border-[var(--vc-line)]`} aria-labelledby="vc-partners">
+      <div className={`mx-auto flex max-w-[1320px] flex-col items-center gap-7 px-4 text-center sm:px-6 ${top ? "py-10" : "py-14"}`}>
+        <h2 id="vc-partners" className="vc-display m-0 text-[clamp(28px,3.6vw,48px)] font-black uppercase leading-none tracking-[-0.03em]">
+          Наші <span className="text-[var(--vc-accent)]">партнери</span>
+        </h2>
+        <ul className="m-0 flex list-none flex-col items-center justify-center gap-6 p-0 sm:flex-row sm:gap-0">
+          {PARTNERS.map((p, i) => (
+            <li key={p.href} className={`sm:px-10 ${i ? "sm:border-l sm:border-[var(--vc-line)]" : ""}`}>
+              <a
+                href={p.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group flex flex-col items-center gap-3 text-[var(--vc-fg)] no-underline"
+              >
+                <img
+                  src={p.logo}
+                  alt=""
+                  width="80"
+                  height="80"
+                  loading="lazy"
+                  className="h-20 w-20 rounded-2xl border border-[var(--vc-line)] object-cover transition-colors group-hover:border-[var(--vc-accent)]"
+                />
+                <span className="vc-display text-[clamp(20px,2.4vw,30px)] font-black uppercase leading-tight tracking-[-0.02em] group-hover:text-[var(--vc-accent)]">
+                  {p.name}
+                </span>
+                <span className="vc-mono flex items-center gap-1.5 text-[11px] text-[var(--vc-muted)] group-hover:text-[var(--vc-fg)]">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    {PLATFORM_ICONS[p.icon]}
+                  </svg>
+                  {p.where} ↗
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 export function Marquee({ items }) {
   const text = items.join(" ✦ ") + " ✦ ";
   return (
