@@ -318,7 +318,7 @@ function Ballot({ data, onReload, preview = false }) {
                   <p className="m-0 max-w-[720px] text-[17px] leading-relaxed text-[#c9c9c5]">{current.description}</p>
                 )}
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-4 border-y border-[var(--vc-line)] py-4">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--vc-line)] py-4">
                 <span className="vc-mono text-[13px] text-[var(--vc-muted)]">
                   {current.nominees.length} НОМІНАНТІВ
                   {query ? ` · ЗНАЙДЕНО ${nominees.length}` : ""}
