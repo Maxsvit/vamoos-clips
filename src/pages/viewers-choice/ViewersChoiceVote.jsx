@@ -314,6 +314,9 @@ function Ballot({ data, onReload, preview = false }) {
                 <h1 className="vc-display m-0 text-[clamp(26px,3.6vw,52px)] font-black uppercase leading-[1.12] tracking-[-0.03em]">
                   {current.title}
                 </h1>
+                {current.description && (
+                  <p className="m-0 max-w-[720px] text-[17px] leading-relaxed text-[#c9c9c5]">{current.description}</p>
+                )}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-4 border-y border-[var(--vc-line)] py-4">
                 <span className="vc-mono text-[13px] text-[var(--vc-muted)]">

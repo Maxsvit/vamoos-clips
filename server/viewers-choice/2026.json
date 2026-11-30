@@ -43,7 +43,9 @@
     "dasha_hahaa",
     "pixie_itsme",
     "nasty_cringe",
-    "r0r1ch"
+    "r0r1ch",
+    "k479pul74",
+    "yunvi_"
   ],
   "writeIns": {
     "enabled": true,
@@ -58,7 +60,7 @@
     {
       "id": "streamer_of_the_year",
       "title": "Стрімер року",
-      "description": "Загальний внесок і вплив за рік: стрімер, який зробив 2026-й.",
+      "description": "Стрімер, який найбільше запам'ятався тобі цього року.",
       "suggestGames": [],
       "writeInReview": true,
       "oppositeOf": "streamer_girl_of_the_year",
@@ -335,7 +337,7 @@
     {
       "id": "streamer_girl_of_the_year",
       "title": "Стрімеркиня року",
-      "description": "Стрімеркиня, яка зробила цей рік легендарним.",
+      "description": "Стрімеркиня, яка найбільше запам'яталася тобі цього року.",
       "suggestGames": [],
       "writeInReview": true,
       "oppositeOf": "streamer_of_the_year",
@@ -395,7 +397,6 @@
         "minozavr",
         "turtle_silent",
         "lodianyk",
-        "yunvi_",
         "xoxomka",
         "netanetoy",
         "nata_riya",
@@ -515,14 +516,13 @@
         "lilmiracle",
         "meatrisss",
         "snellkin",
-        "k479pul74",
         "oasis1_"
       ]
     },
     {
       "id": "gamer_of_the_year",
       "title": "Ігровий стрімер року",
-      "description": "Найкраще показав себе в іграх: від соло-проходжень до командних матчів.",
+      "description": "Стрімер, на чиї ігрові стріми хочеться повертатися знову й знову.",
       "suggestGames": [],
       "nominees": [
         "atamankit",
@@ -685,7 +685,6 @@
         "nata_riya",
         "its_funny7",
         "torpedochka_",
-        "k479pul74",
         "phoenix_fifa",
         "snellkin",
         "lilmiracle",
@@ -901,7 +900,7 @@
     {
       "id": "irl_streamer_of_the_year",
       "title": "IRL-стрімер року",
-      "description": "Найцікавіші прогулянки, поїздки та живе спілкування.",
+      "description": "Найкращі прогулянки, подорожі й живе спілкування поза компом.",
       "suggestGames": [
         "IRL",
         "Just Chatting",
@@ -929,13 +928,14 @@
         "dmytro_tyutyun",
         "potishka",
         "nimbleem",
-        "aleksov"
+        "aleksov",
+        "nekhayy"
       ]
     },
     {
       "id": "discovery_of_the_year",
       "title": "Відкриття року",
-      "description": "Канал, який вистрілив у 2026 році.",
+      "description": "Стрімер, якого ти відкрив для себе цього року.",
       "suggestGames": [],
       "nominees": [
         "deko6",
@@ -1083,7 +1083,6 @@
         "alo_lui",
         "rakuzan777",
         "its_funny7",
-        "k479pul74",
         "gypsy_jitsu",
         "phoenix_fifa",
         "snellkin",
@@ -1170,7 +1169,6 @@
         "minozavr",
         "turtle_silent",
         "lodianyk",
-        "yunvi_",
         "xoxomka",
         "netanetoy",
         "nata_riya",
@@ -1384,7 +1382,7 @@
     {
       "id": "vtuber_of_the_year",
       "title": "VTuber року",
-      "description": "Найяскравіший VTuber року.",
+      "description": "Найкращий український VTuber року.",
       "suggestGames": [],
       "nominees": [
         "mini_dara",
@@ -1444,7 +1442,7 @@
     {
       "id": "cosplay_of_the_year",
       "title": "Косплей року",
-      "description": "Найкращий косплей на стримі цього року.",
+      "description": "Найкращий образ, який стрімер показав на стримі цього року.",
       "suggestGames": [],
       "photoCards": true,
       "nominees": []
@@ -1452,7 +1450,7 @@
     {
       "id": "cringe_of_the_year",
       "title": "Крінж року",
-      "description": "Стрімер, який подарував найбільше крінжових, але незабутніх моментів.",
+      "description": "Той, хто подарував найбільше крінжових, але незабутніх моментів.",
       "suggestGames": [],
       "nominees": [
         "deko6",
@@ -1600,7 +1598,6 @@
         "alo_lui",
         "rakuzan777",
         "its_funny7",
-        "k479pul74",
         "gypsy_jitsu",
         "phoenix_fifa",
         "snellkin",
@@ -1687,7 +1684,6 @@
         "minozavr",
         "turtle_silent",
         "lodianyk",
-        "yunvi_",
         "xoxomka",
         "netanetoy",
         "nata_riya",
@@ -1975,7 +1971,6 @@
         "kittitachi",
         "donchenko_ufc",
         "ceh9",
-        "k479pul74",
         "guthriee",
         "lesyc",
         "meatrisss",
