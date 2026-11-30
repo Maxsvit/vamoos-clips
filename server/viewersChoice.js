@@ -242,10 +242,20 @@ export function registerViewersChoiceRoutes(app, opts) {
     return out;
   }
 
-  async function channelLanguage(userId) {
+  /** Мова й теги каналу (Twitch /channels). */
+  async function channelInfo(userId) {
     const j = await helix(`channels?broadcaster_id=${encodeURIComponent(userId)}`);
-    return j.data?.[0]?.broadcaster_language || null;
+    const c = j.data?.[0] || {};
+    return { language: c.broadcaster_language || null, tags: Array.isArray(c.tags) ? c.tags : [] };
   }
+
+  /** Російськомовні теги: «Русский», «Russian», російські слова. Такі канали в голосування не беремо. */
+  const RU_TAGS = new Set([
+    "русский", "russian", "російська", "украинский", "украина", "dropsвключены", "субтитры", "праймзабаллы",
+    "киберспорт", "говорим", "стримсвебкой",
+  ]);
+  /* «стрим», «стример» навмисно не рахуємо: так пишуть і українською. */
+  const russianTags = (tags) => tags.filter((t) => RU_TAGS.has(String(t).toLowerCase()) || /[ыэъё]/i.test(String(t)));
 
   async function accountCreatedAt(session) {
     const tu = session.twitchUser;
@@ -1128,7 +1138,15 @@ export function registerViewersChoiceRoutes(app, opts) {
       if (!prof?.exists) {
         return res.status(404).json({ success: false, error: `Каналу «${login}» на Twitch не знайдено` });
       }
-      const language = (await channelLanguage(prof.id)) || null;
+      const info = await channelInfo(prof.id);
+      const ruTags = russianTags(info.tags);
+      if (ruTags.length) {
+        return res.status(400).json({
+          success: false,
+          error: `У каналу на Twitch є російськомовні теги (${ruTags.join(", ")}), тому його не можна додати`,
+        });
+      }
+      const language = info.language || null;
       const avg = await seenAverage(login);
       const small = minAvgViewers > 0 && (avg === null || avg < minAvgViewers);
 
