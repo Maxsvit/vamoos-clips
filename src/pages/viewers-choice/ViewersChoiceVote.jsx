@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiUrl } from "../../lib/apiOrigin";
 import { useAuth } from "../../context/AuthContext";
-import { Avatar, Marquee, TwitchLoginButton, VcHeader, VcState, SoonPreviewBanner, VcSoon, VcPartners } from "./shared";
+import { Avatar, Marquee, VcHeader, VcState, SoonPreviewBanner, VcSoon, VcPartners } from "./shared";
 import { formatDeadline, pad2, useCountdown, useVcEvent } from "./vcData";
 import AddStreamer from "./AddStreamer";
 
@@ -240,22 +240,28 @@ function Ballot({ data, onReload, preview = false }) {
     <Shell deadline={event.votingDeadline}>
       {preview && <SoonPreviewBanner />}
       <div className="border-b border-[var(--vc-line)]">
-        <div className="vc-mono mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-3 px-4 py-3 text-[13px] text-[var(--vc-muted)] sm:px-6">
-          <span>
-            {cd ? (
-              <>
-                ЗАЛИШИЛОСЬ{" "}
-                <strong className="text-[var(--vc-fg)]">
-                  {pad2(cd.d)}:{pad2(cd.h)}:{pad2(cd.m)}:{pad2(cd.s)}
-                </strong>
-              </>
-            ) : null}
-          </span>
-          {!user && (
-            <span className="flex flex-wrap items-center gap-3">
-              <span>Щоб проголосувати, увійдіть через Twitch. Ваш вибір збережеться.</span>
-              <TwitchLoginButton onClick={login} accent />
-            </span>
+        <div className="vc-mono mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-4 px-4 py-5 text-[13px] text-[var(--vc-muted)] sm:px-6">
+          {cd ? (
+            <div className="flex flex-col gap-2.5" role="timer" aria-label="До кінця голосування">
+              <span className="text-[11px] text-[var(--vc-accent)]">ДО КІНЦЯ ГОЛОСУВАННЯ</span>
+              <div className="flex border border-[var(--vc-line)]">
+                {[
+                  [cd.d, "ДНІВ"],
+                  [cd.h, "ГОДИН"],
+                  [cd.m, "ХВИЛИН"],
+                  [cd.s, "СЕКУНД"],
+                ].map(([v, l], i) => (
+                  <div key={l} className={`px-3.5 py-2.5 sm:px-5 ${i ? "border-l border-[var(--vc-line)]" : ""}`}>
+                    <div className="vc-display text-[clamp(26px,3.4vw,40px)] font-black leading-none tracking-[-0.03em] text-[var(--vc-fg)]">
+                      {pad2(v)}
+                    </div>
+                    <div className="mt-1.5 text-[10px] text-[var(--vc-muted)]">{l}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <span />
           )}
         </div>
       </div>
