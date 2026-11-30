@@ -161,7 +161,6 @@ export function VcSoon() {
       <VcHeader />
       <section className="mx-auto flex max-w-[1320px] flex-col gap-10 px-4 pb-20 pt-16 sm:px-6 sm:pt-20">
         <h1 className="vc-display m-0 text-[clamp(40px,8.6vw,124px)] font-black uppercase leading-[1.12] tracking-[-0.05em]">
-          <span className="mb-[0.12em] block text-[0.42em] leading-none tracking-[-0.03em]">Народний</span>
           Viewers
           <br />
           <span className="text-[var(--vc-accent)]">Choice</span> 26

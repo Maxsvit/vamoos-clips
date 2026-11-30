@@ -1389,9 +1389,9 @@ app.use("/api", (req, res) => {
 /* Прев'ю посилань (Telegram, Discord, X) не виконують JS, тому для Viewers Choice
    підміняємо мета-теги прямо в index.html на сервері. */
 const VC_META = {
-  title: "Народний Viewers Choice 2026 — Vamoos Narizky",
+  title: "Viewers Choice 2026 — Vamoos Narizky",
   description: "Голосуй за найкращих стрімерів українського Twitch. 10 номінацій, голосують глядачі.",
-  image: `${NEW_SITE_ORIGIN}/og/viewers-choice-v2.png`,
+  image: `${NEW_SITE_ORIGIN}/og/viewers-choice-v3.png`,
 };
 let indexHtmlCache = null;
 const escAttr = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
@@ -1411,7 +1411,7 @@ function viewersChoiceHtml(urlPath) {
     ["property", "og:title", VC_META.title],
     ["property", "og:description", VC_META.description],
     ["property", "og:image", VC_META.image],
-    ["property", "og:image:alt", "Народний Viewers Choice 2026"],
+    ["property", "og:image:alt", "Viewers Choice 2026"],
     ["name", "twitter:title", VC_META.title],
     ["name", "twitter:description", VC_META.description],
     ["name", "twitter:image", VC_META.image],

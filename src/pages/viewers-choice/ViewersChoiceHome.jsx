@@ -46,11 +46,9 @@ export default function ViewersChoiceHome() {
           <section className="border-b border-[var(--vc-line)]">
             <div className="mx-auto flex max-w-[1320px] flex-col gap-10 px-4 pb-14 pt-16 sm:px-6 sm:pt-20">
               <div className="vc-mono flex flex-wrap justify-between gap-4 text-[13px] text-[var(--vc-muted)]">
-                <span>ЩОРІЧНА ЦЕРЕМОНІЯ КАНАЛУ</span>
-                <span>ГОЛОСУЮТЬ ГЛЯДАЧІ, А НЕ ЖУРІ</span>
+                <span>ЩОРІЧНА ЦЕРЕМОНІЯ</span>
               </div>
               <h1 className="vc-display m-0 text-[clamp(40px,8.6vw,124px)] font-black uppercase leading-[1.12] tracking-[-0.05em]">
-                <span className="mb-[0.12em] block text-[0.42em] leading-none tracking-[-0.03em]">Народний</span>
                 Viewers
                 <br />
                 <span className="text-[var(--vc-accent)]">Choice</span> 26
@@ -185,7 +183,7 @@ export default function ViewersChoiceHome() {
             </div>
           </section>
 
-          <footer className="vc-mono mx-auto flex max-w-[1320px] flex-wrap justify-between gap-4 border-t border-[var(--vc-line)] px-4 pb-16 pt-12 text-[13px] text-[var(--vc-muted)] sm:px-6">
+          <footer className="vc-mono mx-auto flex max-w-[1320px] flex-wrap justify-between gap-4 px-4 pb-16 pt-8 text-[13px] text-[var(--vc-muted)] sm:px-6">
             <span>ПРАВИЛА: 1 АКАУНТ TWITCH = 1 ГОЛОС У КАТЕГОРІЇ</span>
           </footer>
         </>
