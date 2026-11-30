@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import SiteHeader, { TwitchLoginButton } from "../../components/SiteHeader";
+import { useCountdown } from "./vcData";
 
 const PLATFORM_ICONS = {
   telegram: (
@@ -154,7 +155,19 @@ export function SoonPreviewBanner() {
 }
 
 /** Тизер «Скоро» для глядачів до старту голосування. */
-export function VcSoon() {
+export function VcSoon({ start = null }) {
+  const cd = useCountdown(start);
+  /* Щойно відлік дійшов до нуля — перезавантажуємо, і відкривається голосування. */
+  useEffect(() => {
+    if (cd?.done) {
+      const t = setTimeout(() => window.location.reload(), 2500);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [cd?.done]);
+  const startLabel = start
+    ? new Date(start).toLocaleString("uk-UA", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Kyiv" })
+    : "";
   return (
     <div className="vc-root">
       <Marquee items={["VIEWERS CHOICE 2026", "СКОРО", "НАРОДНЕ ГОЛОСУВАННЯ ЗА СТРІМЕРІВ РОКУ", "СКОРО"]} />
@@ -167,12 +180,35 @@ export function VcSoon() {
         </h1>
         <div className="flex flex-wrap items-end justify-between gap-8">
           <p className="m-0 max-w-[520px] text-lg leading-relaxed text-[#c9c9c5]">
-            Голосування за найкращих стрімерів року стартує зовсім скоро. Слідкуй за анонсами на стримі та в
-            наших соцмережах, щоб не пропустити старт.
+            {startLabel
+              ? `Голосування за найкращих стрімерів року стартує ${startLabel} за київським часом.`
+              : "Голосування за найкращих стрімерів року стартує зовсім скоро."}{" "}
+            Слідкуй за анонсами на стримі та в наших соцмережах.
           </p>
-          <div className="vc-display flex min-h-[72px] items-center border border-[var(--vc-line)] px-7 text-[15px] font-bold uppercase">
-            Скоро <span className="ml-2 text-[var(--vc-accent)]">●</span>
-          </div>
+          {cd && !cd.done ? (
+            <div className="flex flex-col gap-2.5" role="timer" aria-label="До старту голосування">
+              <span className="vc-mono text-[11px] text-[var(--vc-accent)]">ДО СТАРТУ</span>
+              <div className="flex border border-[var(--vc-line)]">
+                {[
+                  [cd.d, "ДНІВ"],
+                  [cd.h, "ГОДИН"],
+                  [cd.m, "ХВИЛИН"],
+                  [cd.s, "СЕКУНД"],
+                ].map(([v, l], i) => (
+                  <div key={l} className={`px-3.5 py-2.5 sm:px-5 ${i ? "border-l border-[var(--vc-line)]" : ""}`}>
+                    <div className="vc-display text-[clamp(26px,3.4vw,40px)] font-black leading-none tracking-[-0.03em]">
+                      {String(v).padStart(2, "0")}
+                    </div>
+                    <div className="vc-mono mt-1.5 text-[10px] text-[var(--vc-muted)]">{l}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="vc-display flex min-h-[72px] items-center border border-[var(--vc-line)] px-7 text-[15px] font-bold uppercase">
+              {cd?.done ? "Стартуємо…" : "Скоро"} <span className="ml-2 text-[var(--vc-accent)]">●</span>
+            </div>
+          )}
         </div>
       </section>
     </div>

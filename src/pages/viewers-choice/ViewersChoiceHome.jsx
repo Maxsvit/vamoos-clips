@@ -30,7 +30,7 @@ export default function ViewersChoiceHome() {
         ? ["ГОЛОСУВАННЯ ЗАВЕРШЕНО", "VIEWERS CHOICE 2026", "ЧЕКАЙТЕ ЦЕРЕМОНІЮ НА СТРИМІ"]
         : ["VIEWERS CHOICE 2026", "ГОЛОСУВАННЯ ТРИВАЄ", deadline ? `ДО ${deadline.toUpperCase()}` : "", "ОДИН ГОЛОС У КОЖНІЙ КАТЕГОРІЇ"].filter(Boolean);
 
-  if (event?.phase === "soon" && !data?.me?.isAdmin) return <VcSoon />;
+  if (event?.phase === "soon" && !data?.me?.isAdmin) return <VcSoon start={event?.votingStart} />;
 
   return (
     <div className="vc-root">

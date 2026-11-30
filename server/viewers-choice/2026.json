@@ -2,6 +2,7 @@
   "eventId": "vc2026",
   "title": "Viewers Choice 2026",
   "phase": "soon",
+  "votingStart": "2026-12-01T00:00:00+02:00",
   "votingDeadline": "2026-12-31T21:00:00+02:00",
   "blocked": [
     "slotcitystrm",

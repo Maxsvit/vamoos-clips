@@ -72,7 +72,7 @@ export default function ViewersChoiceVote() {
     );
   }
   if (data.event.phase === "soon") {
-    if (!data.me.isAdmin) return <VcSoon />;
+    if (!data.me.isAdmin) return <VcSoon start={data.event.votingStart} />;
     return <Ballot data={data} onReload={reload} preview />;
   }
   if (data.event.phase !== "voting") {

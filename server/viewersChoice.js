@@ -101,6 +101,8 @@ export function registerViewersChoiceRoutes(app, opts) {
       eventId: String(raw.eventId || "vc"),
       title: String(raw.title || "Viewers Choice"),
       phase: PHASES.has(raw.phase) ? raw.phase : "closed",
+      /* Коли «Скоро» саме перемикається на голосування (за київським часом у форматі ISO з поясом). */
+      votingStart: raw.votingStart || null,
       votingDeadline: raw.votingDeadline || null,
       /* Канали, яких не має бути в жодній номінації (казино, неактуальні тощо). */
       blocked: new Set((raw.blocked || []).map(normalizeLogin).filter(Boolean)),
@@ -131,6 +133,10 @@ export function registerViewersChoiceRoutes(app, opts) {
   function effectivePhase(event) {
     const forced = (process.env.VC_PHASE || "").trim();
     let phase = PHASES.has(forced) ? forced : event.phase;
+    /* Автостарт: без ручного VC_PHASE «Скоро» стає голосуванням у час votingStart. */
+    if (!PHASES.has(forced) && phase === "soon" && event.votingStart && Date.now() >= Date.parse(event.votingStart)) {
+      phase = "voting";
+    }
     /* Після дедлайну одразу оголошуємо переможців, без проміжного етапу.
        Якщо треба притримати результати до стриму — VC_PHASE=closed. */
     if (phase === "voting" && event.votingDeadline && Date.now() > Date.parse(event.votingDeadline)) {
@@ -960,7 +966,15 @@ export function registerViewersChoiceRoutes(app, opts) {
         res.set("Cache-Control", "private, no-store");
         return res.json({
           success: true,
-          event: { id: event.eventId, title: event.title, phase, votingDeadline: null, minAccountAgeDays, writeIns: { enabled: false } },
+          event: {
+            id: event.eventId,
+            title: event.title,
+            phase,
+            votingStart: event.votingStart,
+            votingDeadline: null,
+            minAccountAgeDays,
+            writeIns: { enabled: false },
+          },
           categories: [],
           me: { loggedIn: !!req.session?.twitchUser, isAdmin: false, ballot: null },
         });
