@@ -1390,8 +1390,8 @@ app.use("/api", (req, res) => {
    підміняємо мета-теги прямо в index.html на сервері. */
 const VC_META = {
   title: "Народний Viewers Choice 2026 — Vamoos Narizky",
-  description: "Голосуй за найкращих стрімерів українського Twitch. 10 номінацій, голосують глядачі, а не журі.",
-  image: `${NEW_SITE_ORIGIN}/og/viewers-choice.png`,
+  description: "Голосуй за найкращих стрімерів українського Twitch. 10 номінацій, голосують глядачі.",
+  image: `${NEW_SITE_ORIGIN}/og/viewers-choice-v2.png`,
 };
 let indexHtmlCache = null;
 const escAttr = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");

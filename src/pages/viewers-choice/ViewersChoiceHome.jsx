@@ -187,7 +187,6 @@ export default function ViewersChoiceHome() {
 
           <footer className="vc-mono mx-auto flex max-w-[1320px] flex-wrap justify-between gap-4 border-t border-[var(--vc-line)] px-4 pb-16 pt-12 text-[13px] text-[var(--vc-muted)] sm:px-6">
             <span>ПРАВИЛА: 1 АКАУНТ TWITCH = 1 ГОЛОС У КАТЕГОРІЇ</span>
-            <span>АКАУНТ ТВІЧ, СТАРШИЙ ЗА {event.minAccountAgeDays} ДНІВ</span>
           </footer>
         </>
       )}

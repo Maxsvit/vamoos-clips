@@ -147,7 +147,13 @@ function Ballot({ data, onReload, preview = false }) {
     const next = i >= total ? "summary" : categories[Math.max(0, i)].id;
     setParams({ c: next }, { replace: false });
     setQuery("");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    /* Не стрибаємо на самий верх сторінки: лише повертаємось до вкладок номінацій, якщо прокрутили нижче. */
+    const nav = navRef.current;
+    if (nav) {
+      const head = document.querySelector("header")?.offsetHeight || 0;
+      const y = nav.getBoundingClientRect().top + window.scrollY - head;
+      if (window.scrollY > y) window.scrollTo({ top: y, behavior: "smooth" });
+    }
   };
 
   useEffect(() => {
@@ -178,9 +184,14 @@ function Ballot({ data, onReload, preview = false }) {
   }, [current, order, query]);
 
   const tabsRef = useRef(null);
+  const navRef = useRef(null);
   useEffect(() => {
-    const el = tabsRef.current?.querySelector('[aria-current="step"]');
-    el?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+    /* Активну вкладку прокручуємо лише по горизонталі, сторінку не чіпаємо. */
+    const box = tabsRef.current;
+    const el = box?.querySelector('[aria-current="step"]');
+    if (!box || !el) return;
+    const left = box.scrollLeft + (el.getBoundingClientRect().left - box.getBoundingClientRect().left) - (box.clientWidth - el.offsetWidth) / 2;
+    box.scrollLeft = Math.max(0, left); // без анімації, щоб не перебивати прокрутку сторінки
   }, [step]);
 
   const pickedCount = categories.filter((c) => picks[c.id]).length;
@@ -268,7 +279,7 @@ function Ballot({ data, onReload, preview = false }) {
 
       <VcPartners top />
 
-      <nav className="border-b border-[var(--vc-line)]" aria-label="Категорії">
+      <nav ref={navRef} className="border-b border-[var(--vc-line)]" aria-label="Категорії">
         <div ref={tabsRef} className="vc-tabs mx-auto flex max-w-[1320px] overflow-x-auto px-4 sm:px-6">
           {[...categories, { id: "summary", title: "Ваш вибір" }].map((c, i) => {
             const active = i === step;
