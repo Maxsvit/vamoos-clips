@@ -1259,9 +1259,12 @@ export function registerViewersChoiceRoutes(app, opts) {
     const categories = board.categories.map((c) => {
       const tally = new Map();
       let total = 0;
+      /* Рахуємо лише тих, хто ЗАРАЗ є в номінації: прибрані, приховані, заблоковані й ще не схвалені
+         не потрапляють у підсумки. Голоси в базі лишаються — повернуть стрімера, і вони знову враховуються. */
+      const inCategory = new Set(c.visible.map((n) => n.login));
       for (const b of ballots) {
         const l = b[c.id];
-        if (!l || c.hidden.has(l)) continue;
+        if (!l || !inCategory.has(l)) continue;
         tally.set(l, (tally.get(l) || 0) + 1);
         total++;
       }
