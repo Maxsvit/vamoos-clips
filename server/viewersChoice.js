@@ -1643,7 +1643,9 @@ export function registerViewersChoiceRoutes(app, opts) {
             hourly[23 - Math.floor(ago / HOUR)]++;
           }
         }
-        if (r.createdAt && r.updatedAt && r.updatedAt !== r.createdAt) changed++;
+        /* «Змінив вибір» — коли голос оновили пізніше ніж за хвилину після першого збереження.
+           (час створення ставить база, а час оновлення — сервер, тож вони ніколи не збігаються до мілісекунди) */
+        if (r.createdAt && r.updatedAt && Date.parse(r.updatedAt) - Date.parse(r.createdAt) > 60 * 1000) changed++;
         for (const id of Object.keys(r.picks || {})) if (id in perCategory) perCategory[id]++;
       }
       res.set("Cache-Control", "no-store");
