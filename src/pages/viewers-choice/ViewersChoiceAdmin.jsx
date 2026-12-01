@@ -496,7 +496,7 @@ async function shrinkImage(file) {
   }
   if (!src) {
     /* Не вдалося розібрати в браузері: якщо це звичайний JPG/PNG/WEBP — надсилаємо як є. */
-    if (["image/jpeg", "image/png", "image/webp"].includes(file.type) && file.size <= 8 * 1024 * 1024) return file;
+    if (["image/jpeg", "image/png", "image/webp"].includes(file.type) && file.size <= 7 * 1024 * 1024) return file;
     throw new Error("Не вдалося прочитати фото. Збережи його як JPG або PNG (наприклад, скриншотом) і спробуй ще раз.");
   }
   const w = src.width || src.naturalWidth;
@@ -511,7 +511,7 @@ async function shrinkImage(file) {
   /* Деякі телефони не вміють WEBP — тоді JPG. */
   if (!blob || blob.type !== "image/webp") blob = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.86));
   if (blob) return blob;
-  if (["image/jpeg", "image/png", "image/webp"].includes(file.type)) return file;
+  if (["image/jpeg", "image/png", "image/webp"].includes(file.type) && file.size <= 7 * 1024 * 1024) return file;
   throw new Error("Не вдалося обробити фото. Спробуй інший файл у форматі JPG або PNG.");
 }
 
@@ -563,12 +563,18 @@ function Photos({ onDenied }) {
     try {
       const blob = form.file ? await shrinkImage(form.file) : null;
       const qs = new URLSearchParams({ categoryId, login: form.login, title: form.title, caption: form.caption });
-      const r = await fetch(apiUrl(`/api/vc/admin/photo?${qs}`), {
-        method: "POST",
-        credentials: "include",
-        headers: blob ? { "Content-Type": blob.type } : undefined,
-        body: blob || undefined,
-      });
+      let r;
+      try {
+        r = await fetch(apiUrl(`/api/vc/admin/photo?${qs}`), {
+          method: "POST",
+          credentials: "include",
+          headers: blob ? { "Content-Type": blob.type } : undefined,
+          body: blob || undefined,
+        });
+      } catch {
+        const mb = blob ? ` (${(blob.size / 1048576).toFixed(1)} МБ)` : "";
+        throw new Error(`Не вдалося відправити фото${mb}. Перевір інтернет і спробуй ще раз, або зроби скриншот фото й завантаж його.`);
+      }
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.success) throw new Error(j.error || `Помилка ${r.status}`);
       setNote(`${j.displayName} ${editing ? "оновлено" : "додано"}. Картка вже в голосуванні.`);
