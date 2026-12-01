@@ -12,7 +12,7 @@
  *                              soon — для глядачів лише тизер «Скоро», адміни бачать усе
  *   VC_ADMIN_LOGINS          — Twitch-логіни через кому: адмінка й результати до церемонії
  *   VC_MIN_ACCOUNT_AGE_DAYS  — мінімальний вік Twitch-акаунта для голосу (за замовчуванням 14)
- *   VC_COLLECT_UK_STREAMS    — "0" вимикає автозбір українськомовних стрімів (за замовчуванням увімкнено)
+ *   VC_COLLECT_UK_STREAMS    — "1" вмикає автозбір українськомовних стрімів (за замовчуванням вимкнено)
  *   VC_COLLECT_MINUTES       — як часто збирати (за замовчуванням 60 хв)
  *   VC_MIN_AVG_VIEWERS       — мінімум середніх глядачів (за замовчуванням 10): менші канали,
  *                              яких додали глядачі, з'являються лише після схвалення адміном
@@ -27,7 +27,7 @@ import { gzipSync } from "zlib";
 const PHASES = new Set(["soon", "voting", "closed", "results"]);
 const PROFILE_TTL = 12 * 60 * 60 * 1000;
 const EVENT_TTL = 30 * 1000;
-const BOARD_TTL = 30 * 1000;
+const BOARD_TTL = 2 * 60 * 1000; // дошка номінантів перебудовується не частіше ніж раз на 2 хв (дії адміна скидають одразу)
 const LOGIN_RE = /^[a-z0-9_]{3,25}$/;
 
 /** «https://twitch.tv/Nick», «@Nick», «nick» → «nick» */
@@ -1736,8 +1736,10 @@ export function registerViewersChoiceRoutes(app, opts) {
 
   /* ================= автозбір українськомовних стрімів ================= */
 
+  /* Автозбір тепер вимкнений за замовчуванням: списки вже зібрані, а щогодинні записи в базу
+     витрачали Disk IO безкоштовного Supabase. Увімкнути: VC_COLLECT_UK_STREAMS=1. */
   const collectorEnabled =
-    process.env.VC_COLLECT_UK_STREAMS !== "0" && !!twitchClientId && !!twitchClientSecret;
+    process.env.VC_COLLECT_UK_STREAMS === "1" && !!twitchClientId && !!twitchClientSecret;
   const collectorState = { running: false, lastRun: null, lastCount: 0 };
   const collectorMinutes = Math.max(5, parseInt(process.env.VC_COLLECT_MINUTES || "60", 10) || 60);
 
