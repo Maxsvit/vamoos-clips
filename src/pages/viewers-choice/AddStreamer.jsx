@@ -15,12 +15,18 @@ export default function AddStreamer({ category, user, onLogin, onAdded, threshol
     }
     setState({ busy: true, error: "", note: "" });
     try {
-      const r = await fetch(apiUrl("/api/vc/nominate"), {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ categoryId: category.id, login: value }),
-      });
+      let r;
+      try {
+        r = await fetch(apiUrl("/api/vc/nominate"), {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ categoryId: category.id, login: value }),
+          signal: AbortSignal.timeout?.(15000),
+        });
+      } catch {
+        throw new Error("Сервер тимчасово перевантажений. Спробуйте додати стрімера ще раз за хвилину.");
+      }
       const j = await r.json().catch(() => ({}));
       if (r.status === 401) {
         onLogin();

@@ -27,7 +27,7 @@ import { gzipSync } from "zlib";
 const PHASES = new Set(["soon", "voting", "closed", "results"]);
 const PROFILE_TTL = 12 * 60 * 60 * 1000;
 const EVENT_TTL = 30 * 1000;
-const BOARD_TTL = 2 * 60 * 1000; // дошка номінантів перебудовується не частіше ніж раз на 2 хв (дії адміна скидають одразу)
+const BOARD_TTL = 5 * 60 * 1000; // дошка номінантів перебудовується не частіше ніж раз на 5 хв (дії адміна скидають одразу)
 const LOGIN_RE = /^[a-z0-9_]{3,25}$/;
 
 /** «https://twitch.tv/Nick», «@Nick», «nick» → «nick» */
@@ -49,6 +49,15 @@ function withTimeout(promise, ms, label) {
     }),
   ]).finally(() => clearTimeout(t));
 }
+
+/** Якщо база не відповідає (перевантаження, збій Supabase) — замість вічного очікування чесне повідомлення. */
+const BUSY_VOTE =
+  "Сервер тимчасово перевантажений. Ваш вибір збережено на цьому пристрої — спробуйте проголосувати ще раз за хвилину.";
+const BUSY_ADD = "Сервер тимчасово перевантажений. Спробуйте додати стрімера ще раз за хвилину.";
+const isBusyError = (e) =>
+  /тайм-аут|timeout|fetch failed|ECONN|ETIMEDOUT|ENOTFOUND|socket|network|5\d\d|upstream|cloudflare/i.test(
+    String(e?.message || e || "")
+  );
 
 /** Коротке повідомлення про помилку: Supabase на паузі віддає цілу HTML-сторінку Cloudflare. */
 function shortErr(e) {
@@ -1087,12 +1096,17 @@ export function registerViewersChoiceRoutes(app, opts) {
       if (!Object.keys(picks).length) {
         return res.status(400).json({ success: false, error: "Обери хоча б одного номінанта" });
       }
-      const saved = await store.saveBallot(event.eventId, uid, String(tu.login || "").slice(0, 128), picks);
+      const saved = await withTimeout(
+        store.saveBallot(event.eventId, uid, String(tu.login || "").slice(0, 128), picks),
+        8000,
+        "save ballot"
+      );
       resultsCache = { ts: 0, data: null };
       res.json({ success: true, ballot: saved });
     } catch (e) {
       console.error("[vc] ballot:", shortErr(e));
-      res.status(500).json({ success: false, error: "Не вдалося зберегти голос" });
+      if (isBusyError(e)) return res.status(503).json({ success: false, busy: true, error: BUSY_VOTE });
+      res.status(500).json({ success: false, error: "Не вдалося зберегти голос. Спробуйте ще раз за хвилину." });
     }
   });
 
@@ -1165,17 +1179,17 @@ export function registerViewersChoiceRoutes(app, opts) {
         });
       }
       const language = info.language || null;
-      const avg = await seenAverage(login);
+      const avg = await withTimeout(seenAverage(login), 5000, "seen average").catch(() => null);
       const small = minAvgViewers > 0 && (avg === null || avg < minAvgViewers);
 
-      await store.addNomination(event.eventId, {
+      await withTimeout(store.addNomination(event.eventId, {
         categoryId: cat.id,
         login,
         language,
         needsReview: small || cat.writeInReview,
         by: uid,
         byLogin: String(tu.login || "").slice(0, 128),
-      });
+      }), 8000, "add nomination");
       invalidateBoard();
 
       const fresh = await getBoard(event);
@@ -1194,7 +1208,8 @@ export function registerViewersChoiceRoutes(app, opts) {
       });
     } catch (e) {
       console.error("[vc] nominate:", shortErr(e));
-      res.status(500).json({ success: false, error: "Не вдалося додати стрімера" });
+      if (isBusyError(e)) return res.status(503).json({ success: false, busy: true, error: BUSY_ADD });
+      res.status(500).json({ success: false, error: "Не вдалося додати стрімера. Спробуйте ще раз за хвилину." });
     }
   });
 
@@ -1202,10 +1217,10 @@ export function registerViewersChoiceRoutes(app, opts) {
 
   /**
    * Знімок усіх голосів у пам'яті сервера. Повна вибірка з бази — не частіше ніж раз на
-   * VC_BALLOTS_CACHE_MIN хвилин (типово 30), один запит на весь сервер. Так статистика й результати
+   * VC_BALLOTS_CACHE_MIN хвилин (типово 60), один запит на весь сервер. Так статистика й результати
    * майже не витрачають трафік Supabase. Самі голоси пишуться в базу одразу, як і раніше.
    */
-  const BALLOTS_TTL = Math.max(1, parseInt(process.env.VC_BALLOTS_CACHE_MIN || "30", 10) || 30) * 60 * 1000;
+  const BALLOTS_TTL = Math.max(1, parseInt(process.env.VC_BALLOTS_CACHE_MIN || "60", 10) || 60) * 60 * 1000;
   let ballotsSnap = { eventId: "", ts: 0, rows: null, autoAvg: null };
   let ballotsLoading = null;
   async function ballotsSnapshot(event, { fresh = false } = {}) {
@@ -1419,13 +1434,37 @@ export function registerViewersChoiceRoutes(app, opts) {
       const list = Array.isArray(req.body?.logins) ? req.body.logins : [req.body?.login];
       const logins = [...new Set(list.map(normalizeLogin).filter(Boolean))].slice(0, 500);
       if (!logins.length) return res.status(400).json({ success: false, error: "Немає логінів" });
+      /* Адмін додає стрімера вручну: перевіряємо, що канал існує, не в чорному списку
+         і не стоїть у протилежній номінації (стрімер ↔ стрімеркиня). */
+      if (req.body?.add === true) {
+        const login = logins[0];
+        if (event.blocked.has(login)) {
+          return res.status(400).json({ success: false, error: `${login} у чорному списку` });
+        }
+        const cat = event.categories.find((c) => c.id === categoryId);
+        if (cat.photoCards) {
+          return res.status(400).json({ success: false, error: "Косплей додається у вкладці «Косплей» разом із фото" });
+        }
+        const opp = cat.oppositeOf ? event.categories.find((c) => c.id === cat.oppositeOf) : null;
+        if (opp?.nominees.includes(login)) {
+          return res.status(400).json({ success: false, error: `${login} уже є в номінації «${opp.title}»` });
+        }
+        await getProfiles([login]);
+        const prof = profileCache.get(login);
+        if (!prof?.exists) {
+          return res.status(404).json({ success: false, error: `Каналу «${login}» на Twitch не знайдено` });
+        }
+        if (cat.nominees.includes(login)) {
+          return res.json({ success: true, updated: 0, already: true, displayName: prof.displayName || login });
+        }
+      }
       await store.setOverrides(
         event.eventId,
         logins.map((login) => ({ categoryId, login, status })),
         String(req.session.twitchUser.login || "")
       );
       invalidateBoard();
-      res.json({ success: true, updated: logins.length });
+      res.json({ success: true, updated: logins.length, displayName: profileCache.get(logins[0])?.displayName || logins[0] });
     } catch (e) {
       console.error("[vc] admin override:", shortErr(e));
       res.status(500).json({ success: false, error: "Не вдалося зберегти" });

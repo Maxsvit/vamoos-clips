@@ -237,12 +237,20 @@ function Ballot({ data, onReload, preview = false }) {
     const hadBallot = Object.keys(saved).length > 0;
     setSubmit({ busy: true, error: "", ok: false });
     try {
-      const r = await fetch(apiUrl("/api/vc/ballot"), {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ picks }),
-      });
+      let r;
+      try {
+        r = await fetch(apiUrl("/api/vc/ballot"), {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ picks }),
+          signal: AbortSignal.timeout?.(15000),
+        });
+      } catch {
+        throw new Error(
+          "Сервер тимчасово перевантажений. Ваш вибір збережено на цьому пристрої — спробуйте проголосувати ще раз за хвилину."
+        );
+      }
       const j = await r.json().catch(() => ({}));
       if (r.status === 401) {
         login();

@@ -151,6 +151,39 @@ function WriteIns({ onDenied }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const [open, setOpen] = useState(() => new Set());
+  const [opened, setOpened] = useState(false);
+  const [adds, setAdds] = useState({});
+  const [notes, setNotes] = useState({});
+
+  const toggle = (id) =>
+    setOpen((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  /* Адмін додає стрімера в номінацію одразу, без глядача (напр. коли пишуть Носочку в особисті). */
+  const addManual = async (categoryId) => {
+    const value = (adds[categoryId] || "").trim();
+    if (!value) return;
+    setBusy(`add|${categoryId}`);
+    setNotes((n) => ({ ...n, [categoryId]: "" }));
+    try {
+      const j = await api("/api/vc/admin/override", { categoryId, login: value, status: "approved", add: true });
+      setNotes((n) => ({
+        ...n,
+        [categoryId]: j.already ? `● ${j.displayName} уже є в цій номінації` : `● ${j.displayName} додано, видно всім`,
+      }));
+      setAdds((a) => ({ ...a, [categoryId]: "" }));
+      await load();
+    } catch (e) {
+      setNotes((n) => ({ ...n, [categoryId]: `✕ ${e.message}` }));
+    } finally {
+      setBusy("");
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -165,6 +198,14 @@ function WriteIns({ onDenied }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  /* Спершу розгорнуті лише номінації, де хтось чекає перевірки. */
+  useEffect(() => {
+    if (data && !opened) {
+      setOpen(new Set(data.categories.filter((c) => c.writeIns.some((n) => !n.visible)).map((c) => c.id)));
+      setOpened(true);
+    }
+  }, [data, opened]);
 
   const act = async (categoryId, loginName, status) => {
     setBusy(`${categoryId}|${loginName}`);
@@ -191,15 +232,57 @@ function WriteIns({ onDenied }) {
             : `Номінанта, якого додав глядач, одразу бачать усі, якщо мова каналу ${data.languages.join(", ")}.`}{" "}
         «Приховати» прибирає з категорії, і голоси за нього не рахуються.
       </p>
-      {data.categories.map((c) => (
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={btn} onClick={() => setOpen(new Set(data.categories.map((c) => c.id)))}>
+          РОЗГОРНУТИ ВСІ ↓
+        </button>
+        <button type="button" className={btn} onClick={() => setOpen(new Set())}>
+          ЗГОРНУТИ ВСІ ↑
+        </button>
+      </div>
+      {data.categories.map((c) => {
+        const isOpen = open.has(c.id);
+        const waiting = c.writeIns.filter((n) => !n.visible).length;
+        return (
         <section key={c.id} className="flex flex-col gap-3">
-          <h2 className="vc-display m-0 flex flex-wrap items-baseline gap-3 text-xl font-bold uppercase">
-            {c.title}
+          <button
+            type="button"
+            onClick={() => toggle(c.id)}
+            aria-expanded={isOpen}
+            className="flex cursor-pointer flex-wrap items-baseline gap-3 border-b border-[var(--vc-line)] pb-3 text-left text-[var(--vc-fg)]"
+          >
+            <span className="vc-mono text-sm text-[var(--vc-muted)]">{isOpen ? "▾" : "▸"}</span>
+            <span className="vc-display text-xl font-bold uppercase">{c.title}</span>
             <span className="vc-mono text-xs font-normal text-[var(--vc-muted)]">
               {c.listCount} ЗІ СПИСКУ · {c.writeIns.length} ДОДАНО ГЛЯДАЧАМИ · {c.hidden.length} ПРИХОВАНО
             </span>
-          </h2>
-          {c.writeIns.length === 0 && c.hidden.length === 0 ? (
+            {waiting > 0 && <span className="vc-mono text-xs text-[#ffe28a]">○ {waiting} ЧЕКАЮТЬ ПЕРЕВІРКИ</span>}
+          </button>
+          {isOpen && !c.photoCards && (
+            <form
+              className="flex flex-wrap items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                addManual(c.id);
+              }}
+            >
+              <input
+                value={adds[c.id] || ""}
+                onChange={(e) => setAdds((a) => ({ ...a, [c.id]: e.target.value }))}
+                placeholder="Нік або посилання twitch.tv/…"
+                className="vc-mono min-h-[36px] w-full max-w-[320px] border border-[var(--vc-line)] bg-transparent px-3 text-xs text-[var(--vc-fg)] outline-none placeholder:text-[var(--vc-dim)]"
+              />
+              <button type="submit" className={btn} disabled={!!busy || !(adds[c.id] || "").trim()}>
+                {busy === `add|${c.id}` ? "ДОДАЄМО…" : "+ ДОДАТИ В НОМІНАЦІЮ"}
+              </button>
+              {notes[c.id] && (
+                <span className={`vc-mono text-xs ${notes[c.id].startsWith("✕") ? "text-[#ff8a7a]" : "text-[var(--vc-accent)]"}`}>
+                  {notes[c.id]}
+                </span>
+              )}
+            </form>
+          )}
+          {!isOpen ? null : c.writeIns.length === 0 && c.hidden.length === 0 ? (
             c.missingOnTwitch?.length ? null :
             <p className="vc-mono m-0 text-xs text-[var(--vc-dim)]">НІЧОГО НОВОГО</p>
           ) : (
@@ -238,7 +321,7 @@ function WriteIns({ onDenied }) {
               ))}
             </div>
           )}
-          {c.missingOnTwitch?.length > 0 && (
+          {isOpen && c.missingOnTwitch?.length > 0 && (
             <p className="vc-mono m-0 border border-[#3a2f12] bg-[#1d1a0a] p-3 text-xs leading-relaxed text-[#ffe28a]">
               НЕ ЗНАЙДЕНО НА TWITCH, ПРИБРАНО З ГОЛОСУВАННЯ ({c.missingOnTwitch.length}):{" "}
               <span className="text-[var(--vc-fg)]">{c.missingOnTwitch.join(", ")}</span>. Канал видалили, забанили або
@@ -246,7 +329,8 @@ function WriteIns({ onDenied }) {
             </p>
           )}
         </section>
-      ))}
+        );
+      })}
     </div>
   );
 }
