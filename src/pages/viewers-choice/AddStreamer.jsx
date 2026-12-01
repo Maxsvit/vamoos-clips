@@ -69,6 +69,11 @@ export default function AddStreamer({ category, user, onLogin, onAdded, threshol
               ? ` Україномовний канал від ${minAvgViewers} глядачів у середньому одразу з'явиться для всіх, менші ми перевіримо й додамо.`
               : " Україномовний канал одразу з'явиться в списку для всіх."}
         </p>
+        {category.rule && (
+          <p className="vc-mono m-0 text-xs text-[var(--vc-accent)]">
+            ⓘ {category.rule} Стрімерів, які не підходять під умову, модератор не схвалить.
+          </p>
+        )}
       </div>
       {user ? (
         <form onSubmit={submit} className="flex flex-wrap gap-2">

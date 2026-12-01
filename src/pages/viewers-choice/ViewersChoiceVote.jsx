@@ -356,6 +356,11 @@ function Ballot({ data, onReload, preview = false }) {
                 {current.description && (
                   <p className="m-0 max-w-[720px] text-[17px] leading-relaxed text-[#c9c9c5]">{current.description}</p>
                 )}
+                {current.rule && (
+                  <p className="vc-mono m-0 w-fit border border-[var(--vc-line)] px-3 py-2 text-xs leading-relaxed text-[var(--vc-accent)]">
+                    ⓘ {current.rule}
+                  </p>
+                )}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--vc-line)] py-4">
                 <span className="vc-mono text-[13px] text-[var(--vc-muted)]">

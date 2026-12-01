@@ -116,6 +116,8 @@ export function registerViewersChoiceRoutes(app, opts) {
         id: String(c.id),
         title: String(c.title),
         description: String(c.description || ""),
+        /* Умова участі, яку видно під описом і у формі «Додай свого стрімера» (напр. від 10 годин у грі). */
+        rule: c.rule ? String(c.rule) : "",
         suggestGames: Array.isArray(c.suggestGames) ? c.suggestGames.map(String) : [],
         /* Картки з фото (косплей): фото й підпис адмін завантажує в адмінці. */
         photoCards: c.photoCards === true,
@@ -858,6 +860,7 @@ export function registerViewersChoiceRoutes(app, opts) {
         id: c.id,
         title: c.title,
         description: c.description,
+        rule: c.rule,
         photoCards: c.photoCards,
         writeInReview: c.writeInReview,
         oppositeOf: c.oppositeOf,
@@ -1023,6 +1026,7 @@ export function registerViewersChoiceRoutes(app, opts) {
           id: c.id,
           title: c.title,
           description: c.description,
+          rule: c.rule,
           photoCards: c.photoCards,
           writeInReview: c.writeInReview,
           nominees: [

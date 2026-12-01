@@ -902,6 +902,7 @@
       "id": "irl_streamer_of_the_year",
       "title": "IRL-стрімер року",
       "description": "Найкращі прогулянки, подорожі й живе спілкування поза компом.",
+      "rule": "Умова: щонайменше 10 годин стрімів у категорії IRL за 2026 рік.",
       "suggestGames": [
         "IRL",
         "Just Chatting",
@@ -909,7 +910,6 @@
       ],
       "nominees": [
         "difu3en",
-        "nataliia42",
         "bilyiiii",
         "the_rich_texan",
         "karinamiix",
@@ -927,9 +927,7 @@
         "roolex9",
         "dmytro_tyutyun",
         "potishka",
-        "nimbleem",
         "aleksov",
-        "nekhayy",
         "kuzhel_",
         "norm_para"
       ]
@@ -1899,6 +1897,7 @@
       "id": "cs2_of_the_year",
       "title": "CS2-стрімер року",
       "description": "Найкращий стрімер з Counter-Strike 2.",
+      "rule": "Умова: щонайменше 10 годин стрімів Counter-Strike 2 за 2026 рік.",
       "suggestGames": [
         "Counter-Strike"
       ],
@@ -1986,6 +1985,7 @@
       "id": "dota2_of_the_year",
       "title": "Dota 2 стрімер року",
       "description": "Найкращий стрімер з Dota 2.",
+      "rule": "Умова: щонайменше 10 годин стрімів Dota 2 за 2026 рік.",
       "suggestGames": [
         "Dota 2"
       ],
