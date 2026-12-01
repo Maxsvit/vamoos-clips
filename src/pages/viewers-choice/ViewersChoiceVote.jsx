@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiUrl } from "../../lib/apiOrigin";
 import { useAuth } from "../../context/AuthContext";
@@ -185,14 +185,29 @@ function Ballot({ data, onReload, preview = false }) {
 
   const tabsRef = useRef(null);
   const navRef = useRef(null);
-  useEffect(() => {
-    /* Активну вкладку прокручуємо лише по горизонталі, сторінку не чіпаємо. */
+  const [tabEdges, setTabEdges] = useState({ left: false, right: false });
+  const updateTabEdges = useCallback(() => {
+    const box = tabsRef.current;
+    if (!box) return;
+    setTabEdges({ left: box.scrollLeft > 4, right: box.scrollLeft + box.clientWidth < box.scrollWidth - 4 });
+  }, []);
+  useLayoutEffect(() => {
+    /* Активна вкладка завжди по центру смуги (і після вибору номінанта теж); сторінку не чіпаємо. */
     const box = tabsRef.current;
     const el = box?.querySelector('[aria-current="step"]');
     if (!box || !el) return;
     const left = box.scrollLeft + (el.getBoundingClientRect().left - box.getBoundingClientRect().left) - (box.clientWidth - el.offsetWidth) / 2;
-    box.scrollLeft = Math.max(0, left); // без анімації, щоб не перебивати прокрутку сторінки
-  }, [step]);
+    box.scrollLeft = Math.max(0, left);
+    updateTabEdges();
+  }, [step, picks, updateTabEdges]);
+  useEffect(() => {
+    window.addEventListener("resize", updateTabEdges);
+    return () => window.removeEventListener("resize", updateTabEdges);
+  }, [updateTabEdges]);
+  const scrollTabs = (dir) => {
+    const box = tabsRef.current;
+    if (box) box.scrollBy({ left: dir * Math.max(200, box.clientWidth * 0.7), behavior: "smooth" });
+  };
 
   const pickedCount = categories.filter((c) => picks[c.id]).length;
   const dirty = !samePicks(picks, saved);
@@ -279,8 +294,32 @@ function Ballot({ data, onReload, preview = false }) {
 
       <VcPartners top />
 
-      <nav ref={navRef} className="border-b border-[var(--vc-line)]" aria-label="Категорії">
-        <div ref={tabsRef} className="vc-tabs mx-auto flex max-w-[1320px] overflow-x-auto px-4 sm:px-6">
+      <nav ref={navRef} className="relative border-b border-[var(--vc-line)]" aria-label="Категорії">
+        {tabEdges.left && (
+          <button
+            type="button"
+            onClick={() => scrollTabs(-1)}
+            aria-label="Попередні номінації"
+            className="vc-mono absolute inset-y-0 left-0 z-10 flex w-12 cursor-pointer items-center justify-center bg-gradient-to-r from-[var(--vc-bg)] via-[var(--vc-bg)] to-transparent text-lg text-[var(--vc-fg)] hover:text-[var(--vc-accent)]"
+          >
+            ←
+          </button>
+        )}
+        {tabEdges.right && (
+          <button
+            type="button"
+            onClick={() => scrollTabs(1)}
+            aria-label="Наступні номінації"
+            className="vc-mono absolute inset-y-0 right-0 z-10 flex w-12 cursor-pointer items-center justify-center bg-gradient-to-l from-[var(--vc-bg)] via-[var(--vc-bg)] to-transparent text-lg text-[var(--vc-fg)] hover:text-[var(--vc-accent)]"
+          >
+            →
+          </button>
+        )}
+        <div
+          ref={tabsRef}
+          onScroll={updateTabEdges}
+          className="vc-tabs mx-auto flex max-w-[1320px] overflow-x-auto px-4 sm:px-6"
+        >
           {[...categories, { id: "summary", title: "Ваш вибір" }].map((c, i) => {
             const active = i === step;
             const done = i < total && !!picks[c.id];
@@ -338,6 +377,27 @@ function Ballot({ data, onReload, preview = false }) {
                   />
                 </label>
               </div>
+              {pickedHere && findNominee(current, pickedHere) && (() => {
+                const n = findNominee(current, pickedHere);
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-4 border border-[var(--vc-accent)] bg-[#1a1324] p-3.5 sm:px-5">
+                    <div className="flex min-w-0 items-center gap-4">
+                      <Avatar src={n.photoUrl || n.avatarUrl} label={n.login} className="h-12 w-12 shrink-0 text-sm" />
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <span className="vc-mono text-[11px] text-[var(--vc-accent)]">● ВАШ ВИБІР У ЦІЙ НОМІНАЦІЇ</span>
+                        <span className="vc-display truncate text-lg font-bold uppercase">{n.title || n.displayName || n.login}</span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => choose(current.id, pickedHere)}
+                      className="vc-mono min-h-[40px] cursor-pointer border border-[var(--vc-line)] px-4 text-xs text-[var(--vc-fg)] hover:border-[var(--vc-fg)]"
+                    >
+                      СКАСУВАТИ ВИБІР
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
 
             {nominees.length === 0 ? (

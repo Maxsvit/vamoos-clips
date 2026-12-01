@@ -571,9 +571,11 @@ function Photos({ onDenied }) {
           headers: blob ? { "Content-Type": blob.type } : undefined,
           body: blob || undefined,
         });
-      } catch {
-        const mb = blob ? ` (${(blob.size / 1048576).toFixed(1)} МБ)` : "";
-        throw new Error(`Не вдалося відправити фото${mb}. Перевір інтернет і спробуй ще раз, або зроби скриншот фото й завантаж його.`);
+      } catch (netErr) {
+        const mb = blob ? ` (${(blob.size / 1048576).toFixed(1)} МБ, ${blob.type || "без типу"})` : "";
+        throw new Error(
+          `Не вдалося відправити фото${mb}. Якщо сайт відкрито всередині Telegram чи Instagram, відкрий його у звичайному браузері (Chrome) і спробуй ще раз. [${netErr?.name || "Error"}: ${netErr?.message || "?"}]`
+        );
       }
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.success) throw new Error(j.error || `Помилка ${r.status}`);
