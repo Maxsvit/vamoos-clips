@@ -466,16 +466,53 @@ function Online({ onDenied }) {
 }
 
 /** Стискаємо фото в браузері: WEBP, довша сторона до 1000 px (~50–80 КБ). */
+/** Завантажує фото як <img> — так браузери на телефонах розуміють більше форматів, ніж createImageBitmap. */
+function loadImage(file) {
+  return new Promise((ok, fail) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      ok(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      fail(new Error("decode"));
+    };
+    img.src = url;
+  });
+}
+
 async function shrinkImage(file) {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1000 / Math.max(bitmap.width, bitmap.height));
+  let src = null;
+  try {
+    src = await createImageBitmap(file);
+  } catch {
+    try {
+      src = await loadImage(file);
+    } catch {
+      src = null;
+    }
+  }
+  if (!src) {
+    /* Не вдалося розібрати в браузері: якщо це звичайний JPG/PNG/WEBP — надсилаємо як є. */
+    if (["image/jpeg", "image/png", "image/webp"].includes(file.type) && file.size <= 8 * 1024 * 1024) return file;
+    throw new Error("Не вдалося прочитати фото. Збережи його як JPG або PNG (наприклад, скриншотом) і спробуй ще раз.");
+  }
+  const w = src.width || src.naturalWidth;
+  const h = src.height || src.naturalHeight;
+  const scale = Math.min(1, 1000 / Math.max(w, h));
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close?.();
-  const blob = await new Promise((ok) => canvas.toBlob(ok, "image/webp", 0.84));
-  return blob && blob.type === "image/webp" ? blob : file;
+  canvas.width = Math.round(w * scale);
+  canvas.height = Math.round(h * scale);
+  canvas.getContext("2d").drawImage(src, 0, 0, canvas.width, canvas.height);
+  src.close?.();
+  let blob = await new Promise((ok) => canvas.toBlob(ok, "image/webp", 0.84));
+  /* Деякі телефони не вміють WEBP — тоді JPG. */
+  if (!blob || blob.type !== "image/webp") blob = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.86));
+  if (blob) return blob;
+  if (["image/jpeg", "image/png", "image/webp"].includes(file.type)) return file;
+  throw new Error("Не вдалося обробити фото. Спробуй інший файл у форматі JPG або PNG.");
 }
 
 const emptyForm = { login: "", title: "", caption: "", file: null, preview: "" };
