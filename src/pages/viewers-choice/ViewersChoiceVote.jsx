@@ -458,6 +458,10 @@ function Ballot({ data, onReload, preview = false }) {
                             <span className={`vc-mono text-[10px] ${sel ? "text-[#2a1650]" : "text-[#ffe28a]"}`}>
                               ВИДНО ЛИШЕ ВАМ · {n.count}/{event.writeIns.threshold}
                             </span>
+                          ) : n.addedByViewers ? (
+                            <span className={`vc-mono text-[10px] ${sel ? "text-[#2a1650]" : "text-[var(--vc-accent)]"}`}>
+                              + ДОДАНО ГЛЯДАЧЕМ
+                            </span>
                           ) : null}
                         </span>
                       </button>
