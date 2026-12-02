@@ -831,14 +831,34 @@ function Row({ n, dim, children }) {
       }`}
     >
       <Avatar src={n.avatarUrl} label={n.login} className="h-10 w-10 text-xs" />
-      <a
-        href={`https://twitch.tv/${n.login}`}
-        target="_blank"
-        rel="noreferrer"
-        className="vc-display truncate text-sm font-bold uppercase text-[var(--vc-fg)] no-underline hover:underline"
-      >
-        {n.displayName || n.login}
-      </a>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <a
+          href={`https://twitch.tv/${n.login}`}
+          target="_blank"
+          rel="noreferrer"
+          className="vc-display truncate text-sm font-bold uppercase text-[var(--vc-fg)] no-underline hover:underline"
+        >
+          {n.displayName || n.login}
+        </a>
+        <span className="vc-mono flex flex-wrap gap-x-3 text-[11px]">
+          <a
+            href={`https://twitchtracker.com/${n.login}/statistics`}
+            target="_blank"
+            rel="noreferrer"
+            className="text-[var(--vc-muted)] no-underline hover:text-[var(--vc-accent)]"
+          >
+            TWITCHTRACKER ↗
+          </a>
+          <a
+            href={`https://twitchtracker.com/${n.login}/games`}
+            target="_blank"
+            rel="noreferrer"
+            className="text-[var(--vc-muted)] no-underline hover:text-[var(--vc-accent)]"
+          >
+            ІГРИ ↗
+          </a>
+        </span>
+      </span>
       {children}
     </div>
   );
