@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import Footer from "../components/Footer";
 import { SOCIALS } from "../lib/socials";
@@ -28,21 +27,10 @@ const PROJECTS = [
 ];
 
 export default function About() {
-  const [copied, setCopied] = useState(false);
   const { user } = useAuth();
   const vc = useVcVisible(user?.id ? String(user.id) : "");
   /* Поки Viewers Choice у режимі «Скоро», картку бачать лише адміни. */
   const projects = PROJECTS.filter((p) => !p.viewersChoice || vc.visible);
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText("themainview@gmail.com");
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error("Не вдалося скопіювати:", err);
-    }
-  };
 
   return (
     <div className="vc-root">
@@ -127,21 +115,13 @@ export default function About() {
           </div>
           <div className="flex flex-wrap border border-[var(--vc-line)]">
             <a
-              href="https://t.me/vamoosmax"
+              href="https://t.me/NosochokShkarpetkovych"
               target="_blank"
               rel="noopener noreferrer"
               className="vc-display flex min-h-[64px] items-center bg-[var(--vc-accent)] px-7 text-[15px] font-bold uppercase text-[var(--vc-bg)] no-underline"
             >
-              Telegram ↗
+              Написати в Telegram ↗
             </a>
-            <button
-              type="button"
-              onClick={handleCopy}
-              className="vc-mono flex min-h-[64px] cursor-pointer items-center px-6 text-[13px] text-[var(--vc-fg)] hover:bg-[#151515]"
-              aria-live="polite"
-            >
-              {copied ? "● EMAIL СКОПІЙОВАНО" : "THEMAINVIEW@GMAIL.COM ⧉"}
-            </button>
           </div>
         </div>
       </section>
