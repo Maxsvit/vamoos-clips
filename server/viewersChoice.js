@@ -569,8 +569,14 @@ export function registerViewersChoiceRoutes(app, opts) {
           title: r.title || "",
           caption: r.caption || "",
           photoPath: r.photo_path,
-          /* Через наш сервер з кешем: Supabase віддає кожне фото один раз, далі — з пам'яті й кешу браузера. */
-          photoUrl: r.photo_path ? `/api/vc/photo?p=${encodeURIComponent(r.photo_path)}` : null,
+          /* Напряму з CDN Supabase (на Pro 250 ГБ трафіку): так фото не витрачають трафік Render.
+             Шлях містить час завантаження, тож нове фото — новий URL, кеш браузера не заважає.
+             VC_PHOTOS_VIA_SERVER=1 повертає старий режим (через наш сервер). */
+          photoUrl: r.photo_path
+            ? process.env.VC_PHOTOS_VIA_SERVER === "1"
+              ? `/api/vc/photo?p=${encodeURIComponent(r.photo_path)}`
+              : sb.storage.from(PHOTO_BUCKET).getPublicUrl(r.photo_path).data.publicUrl
+            : null,
         }));
       }
       return (await fileStore.read(eventId)).photos.map((x) => ({

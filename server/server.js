@@ -53,7 +53,15 @@ app.use(compression());
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-app.use(express.static(path.join(__dirname, "../dist")));
+/* Файли збірки з хешем у назві (assets/*) не змінюються — браузер кешує їх на рік і не тягне вдруге. */
+app.use(
+  express.static(path.join(__dirname, "../dist"), {
+    setHeaders(res, filePath) {
+      if (/[\\/]assets[\\/]/.test(filePath)) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      else if (/[\\/](og|partners)[\\/]/.test(filePath)) res.setHeader("Cache-Control", "public, max-age=86400");
+    },
+  })
+);
 
 const clipsCache = { ts: 0, data: null };
 const thumbCache = new Map();
